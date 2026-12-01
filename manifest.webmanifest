@@ -1,0 +1,16 @@
+{
+  "name": "Panorama · Centro de decisiones",
+  "short_name": "Panorama",
+  "description": "Envíos, proveedores, dinero y decisiones para tu empresa.",
+  "lang": "es-CO",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f7f1",
+  "theme_color": "#f8f7f1",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

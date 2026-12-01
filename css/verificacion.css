@@ -1,0 +1,25 @@
+.source-line {
+  display: block;
+  margin-block: .35rem;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+a.source-line { text-decoration: underline; text-underline-offset: .16em; }
+.verify-filters { margin-block: .5rem 1rem; }
+.verify-checks { list-style: none; padding: 0; margin: 0; }
+.verify-checks li { display: grid; gap: .15rem; padding-block: .45rem; border-bottom: 1px solid var(--line); }
+.verify-checks small { color: var(--muted); overflow-wrap: anywhere; }
+.verify-ok { color: var(--good); }
+.verify-warn { color: var(--warn); }
+.verify-table td { padding: .45rem; overflow-wrap: anywhere; }
+.verify-table th button { white-space: nowrap; }
+.verify-table .btn { text-align: start; }
+.verify-sort { display: none; }
+@media (max-width: 800px) {
+  .verify-sort { display: flex; gap: .5rem; align-items: center; margin-block: .5rem; }
+  .verify-table .tbl, .verify-table tbody, .verify-table tr { display: block; width: 100%; }
+  .verify-table thead { display: none; }
+  .verify-table tr { margin-block: .75rem; }
+  .verify-table td[data-label] { display: flex; justify-content: space-between; gap: .75rem; }
+  .verify-table td[data-label]::before { content: attr(data-label); font-weight: 600; flex-shrink: 0; }
+}

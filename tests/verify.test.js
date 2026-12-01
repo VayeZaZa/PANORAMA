@@ -1,0 +1,30 @@
+'use strict';
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+const ctx = vm.createContext({ PP: {}, URL });
+for (const file of ['web', 'verify']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file + '.js'), 'utf8'), ctx);
+const { nit, phone, email, web, record } = ctx.PP.verify;
+for (const [base, dv] of [['800197268', 4], ['890903938', 8], ['899999068', 1]]) {
+  assert.equal(nit(base).dv, dv);
+  assert.equal(nit(base + '-' + dv).ok, true);
+  assert.equal(nit(base + dv).ok, true);
+  assert.equal(nit(base + '-0').ok, false);
+}
+assert.equal(nit('123').ok, false);
+assert.equal(phone('3101234567').kind, 'celular');
+const fixed = phone('4441234', 'Antioquia');
+assert.equal(fixed.pretty, '(604) 444 1234');
+assert.equal(fixed.converted, true);
+assert.equal(phone('4441234', 'San Andrés').e164, '+576084441234');
+assert.ok(phone('6011234567', 'Antioquia').warn);
+assert.equal(phone('+57 310 123 4567').e164, '+573101234567');
+assert.equal(phone('123').ok, false);
+assert.equal(phone('3101234567 / 4441234, 123; 6011234567', 'Bogotá').length, 4);
+assert.equal(email('x@gmail.com').personal, true);
+assert.equal(email('x@empresa.co', 'www.empresa.co').matchesWeb, true);
+assert.equal(web('javascript:alert(1)'), '');
+assert.equal(record({}).completeness, 'baja');
+assert.equal(record({ nit: '800197268' }).checks[0].ok, null);
+console.log('Validaciones de proveedores aprobadas.');
