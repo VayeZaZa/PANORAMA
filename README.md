@@ -1,4 +1,4 @@
-# SMURFIT 2.0 · Panorama, centro de decisiones para empresas
+# PANORAMA 2.0 · Centro de decisiones para empresas
 
 **En el computador:** doble clic en `index.html`.
 
