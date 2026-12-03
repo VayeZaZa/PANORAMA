@@ -9,12 +9,14 @@
   let tab = 'search', selProduct = null, qtyFor = {};
 
   const CHIPS = {
-    comercio: ['empaques', 'textiles', 'papelería', 'electrónicos', 'bolsas'], agro: ['empaques', 'fertilizantes', 'insumos agrícolas', 'maquinaria agrícola', 'café'],
+    comercio: ['empaques', 'textiles', 'papelería', 'electrónicos', 'bolsas'], agro: ['empaques', 'fertilizantes', 'insumos agrícolas', 'maquinaria agrícola', 'semillas'],
+    cafe: ['fertilizantes', 'sacos', 'trilladoras', 'empaques', 'transporte de carga'], cacao: ['fertilizantes', 'costales', 'herramientas', 'chocolatería', 'transporte de carga'],
     manufactura: ['acero', 'plásticos', 'ferretería', 'empaques', 'maquinaria'], alimentos: ['alimentos', 'lácteos', 'empaques', 'harina', 'aseo'],
     servicios: ['papelería', 'software', 'muebles oficina', 'publicidad', 'aseo'], tecnologia: ['computadores', 'software', 'redes', 'telecomunicaciones', 'papelería'],
     construccion: ['cemento', 'ferretería', 'concretos', 'pinturas', 'eléctricos'], logistica: ['transportes', 'llantas', 'combustibles', 'empaques', 'montacargas']
   };
-  const chipsFor = () => CHIPS[PP.co().sector] || CHIPS.comercio;
+  // Primero lo que la empresa dijo que compra al crearla; luego las sugerencias del sector.
+  const chipsFor = () => [...new Set([...(PP.co().respuestas?.compras || []).map(x => String(x).toLowerCase()), ...(CHIPS[PP.co().sector] || CHIPS.comercio)])].slice(0, 8);
   const COLORS = ['#285c49', '#4f7a5c', '#7d9a72', '#b08a55', '#8f6a45', '#5f7f7a', '#33503f'];
   const colorOf = s => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
   const avatar = name => h('span', { class: 'co-av', style: { background: colorOf(name) }, 'aria-hidden': 'true' }, PP.initials(String(name).replace(/[^\p{L}\p{N} ]/gu, ' ')));
@@ -22,17 +24,30 @@
   const cityName = s => PP.geo.byId(s.city)?.name || s.cityName || '';
   const ext = (href, ic, label, cls = 'btn sm ghost') => h('a', { class: cls, href, target: '_blank', rel: 'noopener noreferrer' }, icon(ic, 'sm'), label);
 
+  /** Enlace a la web del proveedor. Se muestra mientras se comprueba; si el dominio no responde, se cambia por un aviso y una búsqueda en Google. */
+  function webLink(r, web = PP.web.links.web(r.web)) {
+    if (!web) return h('span', null, '—');
+    const dead = () => h('span', { class: 'none' }, icon('alert', 'sm'), 'Su página web no abre · ',
+      h('a', { href: PP.web.links.google({ name: r.name, city: r.cityName || r.city }), target: '_blank', rel: 'noopener noreferrer' }, 'Buscar en Google'));
+    if (r.webOk === false) return dead();
+    const site = h('a', { href: web, target: '_blank', rel: 'noopener noreferrer' }, icon('link', 'sm'), web.replace(/^https?:\/\//i, '').replace(/\/$/, ''));
+    if (r.webOk !== true) PP.web.siteAlive(web).then(ok => { r.webOk = ok; if (!ok && site.isConnected) site.replaceWith(dead()); });
+    return site;
+  }
+
   /** Filas de contacto: teléfono, correo, web y dirección (solo enlaces validados). */
   function contactRows(r) {
     const L = PP.web.links, rows = [];
     const mail = L.mail(r.email), web = L.web(r.web);
     for (const p of PP.verify.phones(r.rawPhone ?? r.phone, r.dept || PP.web.deptOf(r.city)).filter(p => p.ok)) {
+      const wa = p.kind === 'celular' && !p.warn ? L.whatsapp(p.raw, r.dept || PP.web.deptOf(r.city), r.name) : '';
       rows.push(h('div', null, h('a', { href: 'tel:' + p.e164 }, icon('phone', 'sm'), p.pretty),
+        wa ? [' · ', h('a', { href: wa, target: '_blank', rel: 'noopener noreferrer', title: 'Celular con formato válido publicado por la empresa' }, icon('chat', 'sm'), 'Escribir por WhatsApp')] : null,
         p.converted ? h('small', null, ' · actualizado al formato 60X') : null,
         p.warn ? h('small', { class: 'verify-warn' }, ' · ' + p.warn) : null));
     }
     if (mail) rows.push(h('a', { href: 'mailto:' + mail }, icon('mail', 'sm'), mail));
-    if (web) rows.push(h('a', { href: web, target: '_blank', rel: 'noopener noreferrer' }, icon('link', 'sm'), web.replace(/^https?:\/\//i, '').replace(/\/$/, '')));
+    if (web) rows.push(webLink(r, web));
     if (r.address) rows.push(h('a', { href: L.maps({ name: r.name, address: r.address, city: r.city && r.cityName === undefined ? r.city : cityName(r) }), target: '_blank', rel: 'noopener noreferrer' }, icon('pin', 'sm'), r.address));
     if (!rows.length) rows.push(h('span', { class: 'none' }, icon('info', 'sm'), r.cityName === undefined && r.dept !== undefined ? 'Sin datos de contacto publicados' : 'Sin datos de contacto todavía'));
     return h('div', { class: 'co-info' }, rows);
@@ -57,7 +72,7 @@
   }
   function provenance(r) {
     return PP.source({ name: r.sourceId ? 'SECOP II · registro N.º ' + r.sourceId : r.demo ? 'Demostración' : r.source || 'Agregado por mí',
-      url: r.sourceId ? r.sourceUrl : '', date: r.checkedAt ? 'consultado ' + PP.stamp(r.checkedAt) : '',
+      url: r.sourceId ? PP.web.datasetUrl : '', date: r.checkedAt ? 'consultado ' + PP.stamp(r.checkedAt) : '',
       kind: r.demo ? 'ejemplo' : r.source === 'SECOP II' || r.sourceId ? 'oficial' : 'tuyo' });
   }
   function detail(r, category, after) {
@@ -75,13 +90,13 @@
         n.ok ? PP.btn('Copiar NIT', async () => {
           try { await navigator.clipboard.writeText(n.base + '-' + n.dv); PP.toast('NIT copiado'); }
           catch { PP.toast('Copia el NIT de la ficha: ' + n.pretty, 'bad'); }
-        }, 'sm ghost') : null, ext('https://www.rues.org.co/', 'shield', 'Abrir RUES'),
-        ext(r.sourceUrl, 'link', 'Abrir registro SECOP'), ext(r.datasetUrl, 'link', 'Abrir dataset')),
+        }, 'sm ghost') : null, ext('https://www.rues.org.co/', 'shield', 'Verificar en RUES'),
+        r.sourceId || r.source === 'SECOP II' ? ext(PP.web.datasetUrl, 'link', 'Ver base SECOP en datos.gov.co') : null),
       meta, r.editedAt ? h('small', null, 'Copia local editada por mí · ' + PP.stamp(r.editedAt)) : null, h('p', { class: 'small muted' }, 'Datos declarados por la empresa en SECOP II. Revisamos el formato; la existencia y vigencia confírmalas en RUES antes de pagar anticipos.')),
       actions: [{ label: 'Cerrar', kind: 'ghost' }, ...(isSaved(r) ? [] : [{ label: 'Guardar en mis proveedores', kind: 'primary', icon: 'plus', onClick: () => { keep(r, category); PP.toast('Proveedor guardado'); after(); } }])] });
   }
   function resultCard(r, category, redraw) {
-    const wa = PP.web.links.whatsapp(r.phone), saved = isSaved(r);
+    const wa = PP.web.links.whatsapp(r.rawPhone ?? r.phone, r.dept, r.name), saved = isSaved(r);
     return h('article', { class: 'co' },
       h('div', { class: 'co-head' }, avatar(r.name), h('div', null, h('h4', null, r.name), h('small', null, icon('pin', 'sm'), [...new Set([r.city, r.dept.replace('Distrito Capital de ', '')].filter(Boolean))].join(', ') || 'Ciudad no publicada'))),
       r.local || r.activity ? h('div', { class: 'row', style: { gap: '6px' } }, r.local ? PP.badge('En tu ciudad', 'good') : null, r.activity ? PP.badge(r.activity.length > 40 ? r.activity.slice(0, 39) + '…' : r.activity, 'info') : null) : null,
@@ -93,10 +108,10 @@
   }
 
   const searches = {};
-  PP.companySearch = (el, { key, term, chips, category }) => {
+  PP.companySearch = (el, { key, term, chips, category, force }) => {
     if (!PP.verify) return el.append('Validación no disponible. Vuelve a cargar la aplicación.');
     const id = key + ':' + PP.co().id;
-    const s = searches[id] || (searches[id] = { term, dept: PP.web.deptOf(PP.co().city), filters: new Set(), view: 'cards', sort: 'name', order: 1, shown: 12, res: null, loading: false, error: '', token: 0, done: false });
+    const s = searches[id] || (searches[id] = { term, dept: PP.web.deptOf(PP.co().city), filters: new Set(['contact']), view: 'cards', sort: 'name', order: 1, shown: 12, res: null, loading: false, error: '', token: 0, done: false });
     const results = h('div', { class: 'mt', 'aria-live': 'polite' });
     const input = h('input', { class: 'input', type: 'search', value: s.term, placeholder: 'Buscar', 'aria-label': 'Qué buscas' });
     const dept = h('select', { class: 'input', 'aria-label': 'Departamento', onchange: e => { s.dept = e.target.value; run(); } }, h('option', { value: '' }, 'Toda Colombia'), PP.web.DEPTS.map(d => h('option', { value: d, selected: d === s.dept }, d.replace('Distrito Capital de ', ''))));
@@ -112,9 +127,28 @@
         const res = await PP.web.suppliers({ term: s.term, dept: s.dept, cityName: city?.name });
         if (token !== s.token) return;
         s.res = res;
-      } catch (e) { if (token !== s.token) return; s.error = navigator.onLine === false ? 'No hay conexión a internet.' : 'El servicio de datos.gov.co no respondió. Intenta de nuevo.'; }
+        checkSites(token);
+      } catch (e) { if (token !== s.token) return; s.error = navigator.onLine === false ? 'No hay conexión a internet.' : e && e.name === 'AbortError' ? 'datos.gov.co tardó demasiado en responder. Prueba con una palabra más específica (por ejemplo «cajas de cartón») o elige un departamento.' : 'El servicio de datos.gov.co no respondió. Intenta de nuevo en un momento.'; }
       s.loading = false; draw();
     }
+    /* Comprueba la web de TODAS las empresas encontradas (8 a la vez). Al terminar, las que no abren pasan al final. */
+    async function checkSites(token) {
+      const rows = s.res.rows.filter(r => PP.web.links.web(r.web) && r.webOk === undefined);
+      s.checking = { done: 0, total: rows.length };
+      const next = () => rows.shift();
+      const worker = async () => { for (let r; (r = next());) {
+        r.webOk = await PP.web.siteAlive(PP.web.links.web(r.web));
+        if (token !== s.token) return;
+        s.checking.done++;
+        const msg = results.querySelector('.web-progress'); if (msg) msg.textContent = progressText();
+      } };
+      await Promise.all(Array.from({ length: 8 }, worker));
+      if (token !== s.token) return;
+      s.checking = null; draw();
+    }
+    const progressText = () => s.checking && s.checking.total ? `Comprobando páginas web… ${s.checking.done} de ${s.checking.total}. Las que no abran pasarán al final.` : '';
+    const deadLast = rows => rows.sort((a, b) => (a.webOk === false) - (b.webOk === false));
+
     function draw() {
       // La vista puede haberse redibujado mientras llegaba la respuesta.
       if (!results.isConnected && s.done) { if (!s.loading && PP.$('#page .searchbar')) PP.render(); return; }
@@ -126,12 +160,13 @@
       const all = s.res.rows;
       const home = PP.web.deptOf(PP.co().city);
       const filters = [
+        ['contact', 'Con algún contacto', r => !!(r.phone || r.email || r.web)],
         ['phone', 'Con teléfono válido', r => !!r.phone],
         ['dept', 'En mi departamento', r => !!home && r.dept === home],
-        ['web', 'Con sitio web', r => !!r.web],
+        ['web', 'Con sitio web que abre', r => !!r.web && r.webOk !== false],
         ['email', 'Correo de empresa', r => PP.verify.email(r.email, r.web).matchesWeb && !PP.verify.email(r.email).personal]
       ];
-      const list = all.filter(r => filters.every(([id, , test]) => !s.filters.has(id) || test(r)));
+      const list = deadLast(all.filter(r => filters.every(([id, , test]) => !s.filters.has(id) || test(r))));
       if (!all.length) return results.append(h('strong', null, '0 de 0 empresas'), PP.card(null, null, PP.empty({ art: PPArt.proveedores, title: 'No encontramos empresas', text: s.res.note || 'Prueba con una sola palabra, por ejemplo «empaques», o elige «Toda Colombia».' })));
       results.append(h('div', { class: 'row between', style: { marginBottom: '14px' } },
         h('div', null, h('strong', null, `${list.length} de ${all.length} empresas para «${s.res.term}»`), s.res.widened ? h('div', { class: 'small muted' }, 'Había pocas en tu departamento: incluimos otras regiones al final.') : null),
@@ -142,16 +177,22 @@
           s.shown = 12; draw();
         }
       }, label))));
+      if (s.checking) results.append(h('p', { class: 'small muted web-progress', role: 'status' }, progressText()));
+      const deadCount = list.filter(r => r.webOk === false).length;
+      if (!s.checking && deadCount) results.append(h('p', { class: 'small muted' }, `${deadCount} empresa(s) tienen una página web que ya no abre: las dejamos al final.`));
+      const hidden = all.length - list.length;
+      if (hidden && s.filters.has('contact')) results.append(h('p', { class: 'small muted' }, `Ocultamos ${hidden} empresa(s) que no publicaron teléfono, correo ni web. `, h('button', { class: 'linkbtn', type: 'button', onclick: () => { s.filters.clear(); s.shown = 12; draw(); } }, 'Mostrar todas')));
       if (!list.length) results.append(h('p', { class: 'muted' }, 'Ninguna empresa cumple estos filtros.'));
       else if (s.view === 'cards') results.append(h('div', { class: 'cos' }, list.slice(0, s.shown).map(r => resultCard(r, category || s.res.term, draw))));
       else {
         const columns = [
           ['name', 'Empresa', r => PP.btn(r.name, () => detail(r, category || s.res.term, draw), 'sm ghost')],
-          ['nit', 'NIT', nitLabel], ['city', 'Ciudad'], ['phone', 'Teléfono', r => PP.verify.phones(r.rawPhone, r.dept).filter(p => p.ok).map(p => [p.pretty, p.warn, p.converted && 'actualizado al formato 60X'].filter(Boolean).join(' · ')).join(' / ') || '—'],
-          ['email', 'Correo'], ['web', 'Web', r => r.web ? ext(r.web, 'link', r.web) : '—'], ['completeness', 'Datos completos', completeness]
+          ['nit', 'NIT', nitLabel], ['city', 'Ciudad'], ['phone', 'Teléfono', r => { const t = PP.verify.phones(r.rawPhone, r.dept).filter(p => p.ok).map(p => [p.pretty, p.warn, p.converted && 'actualizado al formato 60X'].filter(Boolean).join(' · ')).join(' / ') || '—'; const wa = PP.web.links.whatsapp(r.rawPhone ?? r.phone, r.dept, r.name); return wa ? h('span', null, t, ' ', ext(wa, 'chat', 'WhatsApp', 'btn sm soft')) : t; }],
+          ['email', 'Correo'], ['web', 'Web', r => webLink(r)], ['completeness', 'Datos completos', completeness]
         ];
         const value = r => s.sort === 'completeness' ? ({ alta: '3', media: '2', baja: '1' }[PP.verify.record(r).completeness]) : String(r[s.sort] || '');
         list.sort((a, b) => s.order * value(a).localeCompare(value(b), 'es', { numeric: true }));
+        deadLast(list);
         const table = PP.table(columns.map(([key, label, render]) => ({ label, render: render || (r => r[key] || '—') })), list.slice(0, s.shown));
         table.classList.add('verify-table');
         table.querySelectorAll('th').forEach((th, i) => {
@@ -171,7 +212,8 @@
       results.append(h('div', { class: 'row between mt' }, h('p', { class: 'small muted' }, 'Fuente: SECOP II · datos.gov.co. Son empresas registradas para vender al Estado; verifica antes de comprar.'),
         PP.exp.menu(() => ({ file: 'proveedores-' + PP.exp.slug(s.res.term), name: 'Búsqueda', title: 'Proveedores encontrados · ' + s.res.term, subtitle: 'SECOP II (datos.gov.co) · ' + fmt.date(PP.today()), columns: [{ label: 'Empresa', key: 'name', width: 36 }, { label: 'NIT', key: nitLabel }, { label: 'Ciudad', key: 'city' }, { label: 'Departamento', key: 'dept', width: 22 }, { label: 'Dirección', key: 'address', width: 30 }, { label: 'Teléfono', key: r => PP.verify.phones(r.rawPhone, r.dept).filter(p => p.ok).map(p => [p.pretty, p.warn, p.converted && 'actualizado al formato 60X'].filter(Boolean).join(' · ')).join(' / '), width: 16 }, { label: 'Correo', key: 'email', width: 28 }, { label: 'Web', key: 'web', width: 28 }, { label: 'Actividad', key: 'activity', width: 28 }, { label: 'Registro original', key: 'sourceUrl' }, { label: 'Consultado', key: 'checkedAt' }], rows: list }))));
     }
-    if (!s.done) run(); else { input.value = s.term; requestAnimationFrame(draw); }
+    if (force) { input.value = force; run(); } // búsqueda pedida desde otra pantalla (p. ej. «Tu sector» en Inicio)
+    else if (!s.done) run(); else { input.value = s.term; requestAnimationFrame(draw); }
   };
 
   /* ---------- Mis proveedores ---------- */
@@ -202,24 +244,56 @@
     if (await PP.confirm('¿Eliminar a ' + s.name + ' y sus cotizaciones?', { danger: true, ok: 'Eliminar' })) { PP.db().quotes = PP.db().quotes.filter(q => q.supplierId !== s.id); PP.remove('suppliers', s.id); PP.render(); }
   }
 
+  /* ---------- Precios anotados (compartido por «Mis proveedores» y «Comparar precios») ---------- */
+  function addQuote(q = {}) {
+    const d = PP.db(), prods = d.products;
+    if (!prods.length) { PP.toast('Primero agrega el producto en Inventario', 'bad'); return; }
+    if (!d.suppliers.length) { PP.toast('Primero guarda un proveedor', 'bad'); return; }
+    const f = h('form', { class: 'form-grid two', onsubmit: e => e.preventDefault() },
+      PP.field({ label: 'Proveedor', name: 'supplierId', type: 'select', value: q.supplierId, options: d.suppliers.map(s => [s.id, s.name]) }),
+      PP.field({ label: 'Producto', name: 'productId', type: 'select', value: q.productId || selProduct || prods[0].id, options: prods.map(x => [x.id, x.name]) }),
+      PP.field({ label: 'Precio por unidad', name: 'price', type: 'number', value: q.price }),
+      PP.field({ label: 'Moneda', name: 'currency', type: 'select', value: q.currency || 'COP', options: [['COP', 'Pesos'], ['USD', 'Dólares']] }),
+      PP.field({ label: 'Pedido mínimo', name: 'minQty', type: 'number', value: q.minQty, suffix: 'und' }),
+      PP.field({ label: 'Fecha', name: 'date', type: 'date', value: q.date || PP.today() }));
+    PP.modal({ title: q.id ? 'Editar precio' : 'Anotar un precio', body: f, actions: [{ label: 'Cancelar', kind: 'ghost' }, { label: 'Guardar', kind: 'primary', onClick: () => {
+      const v = PP.read(f); if (!(v.price > 0)) { PP.toast('Escribe el precio', 'bad'); return false; }
+      PP.upsert('quotes', { ...q, ...v, demo: false }); selProduct = v.productId; PP.toast('Precio anotado'); PP.render();
+    } }] });
+  }
+  const copOf = q => (q.currency === 'USD' ? q.price * PP.live.trmNow() : q.price);
+
+  /* ---------- Mis proveedores ---------- */
   function mine(el) {
     if (!PP.verify) return el.append('Validación no disponible. Vuelve a cargar la aplicación.');
     const d = PP.db();
     const list = d.suppliers.map(s => ({ s, score: PP.supplierScore(s) })).sort((a, b) => (Number.isFinite(b.score) ? b.score : -1) - (Number.isFinite(a.score) ? a.score : -1));
-    el.append(h('div', { class: 'row between' }, h('h3', null, list.length + ' proveedores guardados'), PP.btn('Agregar a mano', () => edit(), 'primary', 'plus')));
+    el.append(h('div', { class: 'row between' }, h('h3', null, list.length + ' proveedores guardados'),
+      h('div', { class: 'row' }, list.length ? PP.btn('Anotar un precio', () => addQuote(), 'ghost', 'scale') : null, PP.btn('Agregar a mano', () => edit(), 'primary', 'plus'))));
     if (!list.length) return el.append(h('div', { class: 'mt-s' }, PP.card(null, null, PP.empty({ art: PPArt.proveedores, title: 'Aún no guardas proveedores', text: 'Búscalos en internet y toca «Guardar», o agrégalos a mano.', action: PP.btn('Buscar proveedores', () => { tab = 'search'; PP.render(); }, 'primary', 'search') }))));
+    // Mejor precio de cada producto para marcar dónde gana cada proveedor.
+    const bestBy = {};
+    d.quotes.forEach(q => { const v = copOf(q); if (!bestBy[q.productId] || v < bestBy[q.productId]) bestBy[q.productId] = v; });
     el.append(h('div', { class: 'cos mt-s' }, list.map(({ s, score }, i) => {
-      const wa = PP.web.links.whatsapp(s.phone);
-      return h('article', { class: 'co' },
+      const wa = PP.web.links.whatsapp(s.rawPhone ?? s.phone, s.dept || PP.web.deptOf(s.city), s.name);
+      const qs = d.quotes.filter(q => q.supplierId === s.id).map(q => ({ q, p: d.products.find(p => p.id === q.productId), v: copOf(q) })).filter(x => x.p);
+      const wins = qs.filter(x => x.v <= bestBy[x.q.productId]);
+      const last = qs.map(x => x.q.date).sort().pop();
+      const hasContact = !!(s.phone || s.email || s.web || s.address);
+      return h('article', { class: 'co sup' },
         h('div', { class: 'co-head' }, avatar(s.name), h('div', null, h('h4', null, s.name), h('small', null, icon('pin', 'sm'), [cityName(s), s.category].filter(Boolean).join(' · ') || 'Sin ciudad'))),
-        h('div', { class: 'row', style: { gap: '6px' } }, Number.isFinite(score) ? h('span', { class: 'badge ' + (score >= 4 ? 'good' : score >= 3 ? 'info' : 'warn') }, '★ ' + fmt.num(score, 1) + ' de 5') : PP.badge('Sin calificar'), i === 0 && Number.isFinite(score) ? PP.badge('Tu mejor opción', 'good') : null, s.demo ? PP.badge('Ejemplo') : null),
-        s.nit ? h('small', null, 'NIT · ' + nitLabel(s)) : null, contactRows(s), provenance(s),
-        s.sourceId && s.sourceUrl && s.datasetUrl ? PP.btn('Ver todo', () => detail(s, s.category, PP.render), 'sm ghost') : null,
-        s.editedAt ? h('small', null, 'Datos editados por mí · ' + PP.stamp(s.editedAt)) : null,
-        h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: !!s.verifiedAt, onchange: e => {
-          PP.upsert('suppliers', { ...s, verifiedAt: e.target.checked ? new Date().toISOString() : null }); PP.render();
-        } }), 'Lo verifiqué yo', s.verifiedAt ? PP.stamp(s.verifiedAt) : ''),
-        h('div', { class: 'co-foot' }, PP.btn(Number.isFinite(score) ? 'Editar' : 'Calificar', () => edit(s), 'sm ' + (Number.isFinite(score) ? 'ghost' : 'soft'), Number.isFinite(score) ? 'edit' : 'star'), wa ? ext(wa, 'chat', 'WhatsApp') : null,
+        h('div', { class: 'row', style: { gap: '6px' } }, Number.isFinite(score) ? h('span', { class: 'badge ' + (score >= 4 ? 'good' : score >= 3 ? 'info' : 'warn') }, '★ ' + fmt.num(score, 1) + ' de 5') : PP.badge('Sin calificar'), i === 0 && Number.isFinite(score) ? PP.badge('Mejor calificado', 'good') : null, s.verifiedAt ? PP.badge('Verificado', 'info') : null, s.demo ? PP.badge('Ejemplo') : null),
+        h('div', { class: 'sup-facts' },
+          h('div', null, h('small', null, 'Entrega'), h('b', null, Number.isFinite(s.leadDays) && s.leadDays !== null ? s.leadDays + ' días' : '—')),
+          h('div', null, h('small', null, 'Forma de pago'), h('b', null, s.terms || '—')),
+          h('div', null, h('small', null, 'Precios anotados'), h('b', { title: last ? 'Último: ' + fmt.date(last) : '' }, qs.length ? String(qs.length) : 'Ninguno'))),
+        qs.length ? h('ul', { class: 'sup-prices' }, qs.slice(0, 4).map(x => h('li', null, h('span', null, x.p.name), h('b', null, fmt.cop(x.v)), wins.includes(x) && d.quotes.filter(q => q.productId === x.q.productId).length > 1 ? PP.badge('Más barato', 'good') : h('span')))) :
+          h('p', { class: 'small muted' }, 'Anota qué te cobra para compararlo con los demás.'),
+        hasContact ? contactRows(s) : h('button', { class: 'linkbtn small', type: 'button', onclick: () => edit(s) }, icon('plus', 'sm'), ' Agregar teléfono o correo'),
+        s.sourceId ? h('div', { class: 'row small', style: { gap: '8px' } }, provenance(s), h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!s.verifiedAt, onchange: e => { PP.upsert('suppliers', { ...s, verifiedAt: e.target.checked ? new Date().toISOString() : null }); PP.render(); } }), 'Lo verifiqué en RUES'), s.sourceUrl && s.datasetUrl ? PP.btn('Ver ficha', () => detail(s, s.category, PP.render), 'sm ghost') : null) : null,
+        h('div', { class: 'co-foot' },
+          PP.btn('Anotar precio', () => addQuote({ supplierId: s.id }), 'sm soft', 'scale'),
+          PP.btn(Number.isFinite(score) ? 'Editar' : 'Calificar', () => edit(s), 'sm ghost', Number.isFinite(score) ? 'edit' : 'star'), wa ? ext(wa, 'chat', 'WhatsApp') : null,
           h('button', { class: 'btn icon sm ghost', type: 'button', 'aria-label': 'Eliminar ' + s.name, onclick: () => remove(s) }, icon('trash', 'sm'))));
     })));
     const scored = list.filter(x => Number.isFinite(x.score));
@@ -235,19 +309,19 @@
       h('div', { class: 'row end' }, PP.exp.menu(() => ({ file: 'mis-proveedores', name: 'Proveedores', title: 'Proveedores · ' + PP.co().name, columns: [{ label: 'Proveedor', key: x => x.s.name, width: 30 }, { label: 'Categoría', key: x => x.s.category }, { label: 'Ciudad', key: x => cityName(x.s) }, { label: 'Puntaje', key: x => (Number.isFinite(x.score) ? +x.score.toFixed(2) : ''), type: 'number' }, ...CRIT.map(([k, l]) => ({ label: l, key: x => x.s.ratings?.[k], type: 'number' })), { label: 'Entrega (días)', key: x => x.s.leadDays, type: 'number' }, { label: 'Pago', key: x => x.s.terms }, { label: 'Teléfono', key: x => PP.web.links.phone(x.s.rawPhone ?? x.s.phone, x.s.dept || PP.web.deptOf(x.s.city)) }, { label: 'Correo', key: x => PP.web.links.mail(x.s.email), width: 26 }, { label: 'Web', key: x => PP.web.links.web(x.s.web), width: 26 }, { label: 'Dirección', key: x => x.s.address, width: 28 }], rows: list })))));
   }
 
-  /* ---------- Comparar precios (precio + flete) ---------- */
+  /* ---------- Comparar precios (precio + flete hasta tu ciudad + entrega + calificación) ---------- */
   function landed(q, p, qty) {
     const s = PP.db().suppliers.find(x => x.id === q.supplierId); if (!s) return null;
-    const unitCop = q.currency === 'USD' ? q.price * PP.live.trmNow() : q.price;
-    let freight = 0, mode = s.city ? 'Sin flete' : 'Sin ciudad: no incluye flete';
+    const unitCop = copOf(q);
+    let freight = 0, mode = s.city ? (s.city === PP.co().city ? 'En tu ciudad' : 'Sin flete') : 'Sin ciudad: no incluye flete';
     const kg = (p.weightKg || 0) * qty;
-    if (kg > 0 && s.city) {
+    if (kg > 0 && s.city && s.city !== PP.co().city) {
       const r = PP.geo.quote({ origin: s.city, dest: PP.co().city, weightKg: kg, l: p.l, w: p.w, hgt: p.h, pieces: Math.min(qty, 200), value: unitCop * qty });
       const best = r && r.options.filter(o => o.ok).sort((a, b) => a.total - b.total)[0];
       if (best) { freight = best.total; mode = best.name; }
     }
     const total = unitCop * qty + freight;
-    return { s, q, unitCop, freight, mode, total, perUnit: total / qty, belowMin: q.minQty && qty < q.minQty, lead: s.leadDays };
+    return { s, q, unitCop, freight, mode, total, perUnit: total / qty, belowMin: q.minQty && qty < q.minQty, lead: Number.isFinite(s.leadDays) ? s.leadDays : null, score: PP.supplierScore(s) };
   }
   function quotes(el) {
     const d = PP.db(), prods = d.products;
@@ -256,48 +330,57 @@
     const p = prods.find(x => x.id === selProduct);
     const qty = qtyFor[p.id] || Math.max(1, Math.round(p.monthlySales || 100));
     const rows = d.quotes.filter(q => q.productId === p.id).map(q => landed(q, p, qty)).filter(Boolean).sort((a, b) => a.perUnit - b.perUnit);
-    const addQuote = (q = {}) => {
-      const f = h('form', { class: 'form-grid two' },
-        PP.field({ label: 'Proveedor', name: 'supplierId', type: 'select', value: q.supplierId, options: d.suppliers.map(s => [s.id, s.name]) }),
-        PP.field({ label: 'Producto', name: 'productId', type: 'select', value: q.productId || p.id, options: prods.map(x => [x.id, x.name]) }),
-        PP.field({ label: 'Precio por unidad', name: 'price', type: 'number', value: q.price }),
-        PP.field({ label: 'Moneda', name: 'currency', type: 'select', value: q.currency || 'COP', options: [['COP', 'Pesos'], ['USD', 'Dólares']] }),
-        PP.field({ label: 'Pedido mínimo', name: 'minQty', type: 'number', value: q.minQty, suffix: 'und' }),
-        PP.field({ label: 'Fecha', name: 'date', type: 'date', value: q.date || PP.today() }));
-      PP.modal({ title: q.id ? 'Editar precio' : 'Anotar un precio', body: f, actions: [{ label: 'Cancelar', kind: 'ghost' }, { label: 'Guardar', kind: 'primary', onClick: () => { const v = PP.read(f); if (!(v.price > 0)) { PP.toast('Escribe el precio', 'bad'); return false; } PP.upsert('quotes', { ...q, ...v }); selProduct = v.productId; PP.render(); } }] });
-    };
     el.append(h('section', { class: 'card' }, h('div', { class: 'form-grid', style: { alignItems: 'end' } },
-      PP.field({ label: 'Producto', name: 'prod', type: 'select', value: p.id, options: prods.map(x => [x.id, x.name]), onchange: e => { selProduct = e.target.value; PP.render(); } }),
-      PP.field({ label: 'Cantidad', name: 'qty', type: 'number', value: qty, min: 1, suffix: p.unit || 'und', onchange: e => { qtyFor[p.id] = Math.max(1, Number(e.target.value) || 1); PP.render(); } }),
-      PP.btn('Anotar un precio', () => addQuote(), 'primary', 'plus'))));
-    if (!rows.length) return el.append(h('div', { class: 'mt-s' }, PP.card(null, null, PP.empty({ art: PPArt.proveedores, title: 'Sin precios para ' + p.name, text: 'Anota lo que te cobra cada proveedor. Sumamos el flete hasta tu ciudad y convertimos los dólares.', action: PP.btn('Anotar precio', () => addQuote(), 'primary', 'plus') }))));
+      PP.field({ label: 'Producto', name: 'prod', type: 'select', value: p.id, options: prods.map(x => [x.id, x.name + (d.quotes.some(q => q.productId === x.id) ? '' : ' (sin precios)')]), onchange: e => { selProduct = e.target.value; PP.render(); } }),
+      PP.field({ label: 'Cantidad a comprar', name: 'qty', type: 'number', value: qty, min: 1, suffix: p.unit || 'und', onchange: e => { qtyFor[p.id] = Math.max(1, Number(e.target.value) || 1); PP.render(); } }),
+      PP.btn('Anotar un precio', () => addQuote({ productId: p.id }), 'primary', 'plus'))));
+    if (!rows.length) return el.append(h('div', { class: 'mt-s' }, PP.card(null, null, PP.empty({ art: PPArt.proveedores, title: 'Sin precios para ' + p.name, text: 'Pide cotización a 2 o 3 proveedores y anota lo que te cobra cada uno. Sumamos el flete hasta tu ciudad y convertimos los dólares.', action: PP.btn('Anotar precio', () => addQuote({ productId: p.id }), 'primary', 'plus') }))));
     const best = rows[0];
-    el.append(PP.source({ name: 'Modelo de flete de Panorama', kind: 'estimado' }));
+    if (!(p.weightKg > 0)) el.append(h('div', { class: 'callout warn mt-s' }, icon('alert'), h('span', null, `${p.name} no tiene peso en Inventario, así que no se puede sumar el flete. `, PP.enabled().some(m => m.id === 'inventario') ? h('button', { class: 'linkbtn', type: 'button', onclick: () => PP.go('inventario') }, 'Agregar peso') : null)));
+    el.append(PP.source({ name: 'Precios que anotaste + modelo de flete de Panorama', kind: 'estimado' }));
     if (rows.some(x => x.q.currency === 'USD')) el.append(PP.live.citation(PP.live.trm()));
+    // Resumen en lenguaje claro: quién sale más barato puesto en tu ciudad y qué sacrificas.
+    const notes = [];
+    if (rows[1]) notes.push(`Ahorras ${fmt.cop((rows[1].perUnit - best.perUnit) * qty)} en ${fmt.num(qty)} ${p.unit || 'und'} frente a ${rows[1].s.name}.`);
+    const faster = rows.filter(x => x.lead !== null && best.lead !== null && x.lead < best.lead).sort((a, b) => a.lead - b.lead)[0];
+    if (faster) notes.push(`${faster.s.name} entrega ${best.lead - faster.lead} día(s) antes, por ${fmt.cop((faster.perUnit - best.perUnit) * qty)} más.`);
+    const rated = rows.filter(x => Number.isFinite(x.score)).sort((a, b) => b.score - a.score)[0];
+    if (rated && rated !== best && Number.isFinite(best.score) && rated.score - best.score >= 0.5) notes.push(`${rated.s.name} está mejor calificado (★ ${fmt.num(rated.score, 1)} vs ${fmt.num(best.score, 1)}).`);
+    if (best.belowMin) notes.push(`Ojo: ${best.s.name} pide mínimo ${fmt.num(best.q.minQty)} ${p.unit || 'und'}.`);
+    el.append(h('div', { class: 'callout good mt' }, icon('bulb'), h('span', null, h('strong', null, `Menor costo puesto en tu ciudad · ${best.s.name}: ${fmt.cop(best.perUnit)} por unidad (${fmt.cop(best.total)} en total).`), notes.length ? ' ' + notes.join(' ') : '')));
+    const decOn = PP.enabled().some(m => m.id === 'decisiones');
+    const pick = x => PP.decide({ title: `Con quién compro ${fmt.num(qty)} ${p.unit || 'und'} de ${p.name}`, source: 'Proveedores',
+      options: rows.map(r => ({ name: r.s.name, value: Math.round(r.perUnit) })), optUnit: 'COP', chosen: x.s.name,
+      context: x === best ? 'El menor costo por unidad con flete.' : '', review: PP.addDays(PP.today(), (x.lead || 7) + 7),
+      metric: { label: 'Costo por unidad puesto en tu ciudad', unit: 'COP', better: 'lower', expected: Math.round(x.perUnit) } });
     const chart = h('div');
-    el.append(h('div', { class: 'callout good mt' }, icon('bulb'), h('span', null, h('strong', null, `Menor costo estimado · ${best.s.name}: ${fmt.cop(best.perUnit)} por unidad ya puesta en tu ciudad.`), rows[1] ? ` Ahorras ${fmt.cop((rows[1].perUnit - best.perUnit) * qty)} frente a la segunda opción.` : '')));
-    el.append(h('div', { class: 'mt' }, PP.card('Precio por proveedor', 'Incluye flete estimado', PP.table([
-      { label: 'Proveedor', render: x => h('div', null, h('strong', null, x.s.name), h('div', { class: 'tiny muted' }, [cityName(x.s), x.lead ? x.lead + ' días' : ''].filter(Boolean).join(' · '))) },
-      { label: 'Precio', cls: 'r', render: x => h('div', null, fmt.cop(x.unitCop), PP.source({ name: x.q.demo ? 'Simulación' : 'Precio anotado', date: x.q.date, kind: x.q.demo ? 'ejemplo' : 'tuyo' }), x.q.currency === 'USD' ? h('div', { class: 'tiny muted' }, fmt.usd(x.q.price)) : null) },
+    el.append(h('div', { class: 'mt' }, PP.card('Precio por proveedor', `Para ${fmt.num(qty)} ${p.unit || 'und'} · incluye flete estimado hasta ${PP.geo.byId(PP.co().city)?.name || 'tu ciudad'}`, PP.table([
+      { label: 'Proveedor', render: x => h('div', null, h('strong', null, x.s.name), h('div', { class: 'tiny muted' }, [cityName(x.s), Number.isFinite(x.score) ? '★ ' + fmt.num(x.score, 1) : ''].filter(Boolean).join(' · '))) },
+      { label: 'Precio und.', cls: 'r', render: x => h('div', null, fmt.cop(x.unitCop), x.q.currency === 'USD' ? h('div', { class: 'tiny muted' }, fmt.usd(x.q.price)) : null, h('div', { class: 'tiny muted' }, (x.q.demo ? 'Ejemplo · ' : '') + fmt.date(x.q.date))) },
       { label: 'Flete total', cls: 'r', render: x => h('div', null, fmt.cop(x.freight), h('div', { class: 'tiny muted' }, x.mode)) },
-      { label: 'Por unidad con flete', cls: 'r', render: x => h('strong', null, fmt.cop(x.perUnit)) },
-      { label: 'Nota', render: x => (x.belowMin ? PP.badge('Pide mínimo ' + x.q.minQty, 'warn') : x === best ? PP.badge('Mejor', 'good') : '—') },
-      { label: '', cls: 'acts', render: x => h('span', null, h('button', { class: 'btn icon sm ghost', type: 'button', 'aria-label': 'Editar', onclick: () => addQuote(x.q) }, icon('edit')), h('button', { class: 'btn icon sm ghost', type: 'button', 'aria-label': 'Eliminar', onclick: () => { PP.remove('quotes', x.q.id); PP.render(); } }, icon('trash'))) }
-    ], rows, { rowClass: x => (x === best ? 'win' : '') }), PP.exp.menu(() => ({ file: 'cotizaciones-' + PP.exp.slug(p.name), name: 'Cotizaciones', title: 'Cotizaciones · ' + p.name, subtitle: fmt.num(qty) + ' unidades · TRM ' + fmt.cop(PP.live.trmNow()), columns: [{ label: 'Proveedor', key: x => x.s.name, width: 28 }, { label: 'Ciudad', key: x => cityName(x.s) }, { label: 'Moneda', key: x => x.q.currency }, { label: 'Precio original', key: x => x.q.price, type: 'number' }, { label: 'Precio COP', key: 'unitCop', type: 'money' }, { label: 'Flete total', key: 'freight', type: 'money' }, { label: 'Modalidad flete', key: 'mode', width: 24 }, { label: 'Total', key: 'total', type: 'money' }, { label: 'Por unidad', key: 'perUnit', type: 'money' }], rows })))));
+      { label: 'Por unidad con flete', cls: 'r', render: x => h('div', null, h('strong', null, fmt.cop(x.perUnit)), x !== best ? h('div', { class: 'tiny', style: { color: 'var(--bad)' } }, '+' + fmt.pct((x.perUnit / best.perUnit - 1) * 100, 0)) : h('div', { class: 'tiny', style: { color: 'var(--good)' } }, 'Más barato')) },
+      { label: 'Entrega', cls: 'r', render: x => (x.lead !== null ? x.lead + ' días' : '—') },
+      { label: 'Nota', render: x => (x.belowMin ? PP.badge('Mínimo ' + fmt.num(x.q.minQty), 'warn') : '—') },
+      { label: '', cls: 'acts', render: x => h('span', { class: 'row', style: { gap: '4px', flexWrap: 'nowrap', justifyContent: 'flex-end' } },
+        decOn ? PP.btn('Elegir', () => pick(x), (x === best ? 'soft' : 'ghost') + ' sm', 'check') : null,
+        h('button', { class: 'btn icon sm ghost', type: 'button', 'aria-label': 'Editar precio', onclick: () => addQuote(x.q) }, icon('edit')),
+        h('button', { class: 'btn icon sm ghost', type: 'button', 'aria-label': 'Eliminar precio', onclick: () => { PP.remove('quotes', x.q.id); PP.render(); } }, icon('trash'))) }
+    ], rows, { rowClass: x => (x === best ? 'win' : '') }), PP.exp.menu(() => ({ file: 'cotizaciones-' + PP.exp.slug(p.name), name: 'Cotizaciones', title: 'Cotizaciones · ' + p.name, subtitle: fmt.num(qty) + ' unidades · TRM ' + fmt.cop(PP.live.trmNow()), columns: [{ label: 'Proveedor', key: x => x.s.name, width: 28 }, { label: 'Ciudad', key: x => cityName(x.s) }, { label: 'Moneda', key: x => x.q.currency }, { label: 'Precio original', key: x => x.q.price, type: 'number' }, { label: 'Precio COP', key: 'unitCop', type: 'money' }, { label: 'Flete total', key: 'freight', type: 'money' }, { label: 'Modalidad flete', key: 'mode', width: 24 }, { label: 'Total', key: 'total', type: 'money' }, { label: 'Por unidad', key: 'perUnit', type: 'money' }, { label: 'Entrega (días)', key: 'lead', type: 'number' }], rows })))));
+    if (decOn) el.append(h('p', { class: 'small muted mt-s' }, 'Toca «Elegir» en el proveedor con el que vas a comprar: queda en Decisiones y, cuando llegue el pedido, comparas el costo real con este.'));
     el.append(h('div', { class: 'stack mt' }, PP.fold('Ver en gráfica', box => { box.append(chart); PP.chart.bars(chart, { labels: rows.map(x => x.s.name), series: [{ name: 'Precio', values: rows.map(x => x.unitCop), color: 'var(--c3)' }, { name: 'Flete por unidad', values: rows.map(x => x.freight / qty), color: 'var(--c2)' }], yFmt: fmt.copShort, height: 250 }); }, { icon: 'chart' })));
-    if (PP.enabled().some(m => m.id === 'decisiones')) el.append(h('div', { class: 'row mt' }, PP.btn('Guardar como decisión', () => PP.decide({ title: `Comprar ${p.name} a ${best.s.name}`, context: rows.map(x => `${x.s.name}: ${fmt.cop(x.perUnit)}/und con flete estimado`).join('; '), chosen: best.s.name, expected: `Costo estimado de ${fmt.cop(best.perUnit)} por unidad`, source: 'Proveedores' }), 'ghost sm', 'notebook')));
   }
 
   PP.register({
     id: 'proveedores', title: 'Proveedores', icon: 'handshake', group: 'operacion', order: 3, desc: 'Busca empresas reales y compara precios', live: [],
     render(el) {
-      if (PP.intent === 'search') tab = 'search';
+      const wanted = PP.intent && typeof PP.intent === 'object' ? PP.intent.search : '';
+      if (PP.intent === 'search' || wanted) tab = 'search';
       if (PP.intent === 'new') { tab = 'mine'; setTimeout(() => edit(), 50); }
       el.append(PP.hero({ title: 'Proveedores', text: 'Busca empresas reales, guarda las que te sirvan y compara sus precios.', art: PPArt.proveedores }));
       const tabs = h('div', { class: 'tabs', role: 'tablist' }), body = h('div');
       [['search', 'Buscar', 'search'], ['mine', 'Mis proveedores', 'star'], ['quotes', 'Comparar precios', 'scale']].forEach(([id, l, ic]) => tabs.append(h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; PP.render(); } }, icon(ic, 'sm'), l)));
       el.append(tabs, body);
-      if (tab === 'search') PP.companySearch(body, { key: 'prov', term: chipsFor()[0], chips: chipsFor() });
+      if (tab === 'search') PP.companySearch(body, { key: 'prov', term: chipsFor()[0], chips: chipsFor(), force: wanted });
       else (tab === 'mine' ? mine : quotes)(body);
     }
   });

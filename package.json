@@ -1,0 +1,55 @@
+{
+  "name": "panorama",
+  "productName": "Panorama",
+  "version": "2.0.0",
+  "description": "Centro de decisiones para pequeñas empresas colombianas.",
+  "author": "VayeZaZa",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "desktop/main.js",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "desktop": "npm run build:web && electron .",
+    "dist:win": "npm run build:web && electron-builder --win nsis portable",
+    "android:sync": "npm run build:web && npx cap sync android",
+    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
+    "android:open": "npx cap open android",
+    "test": "node tests/verify.test.js && node tests/kb.test.js && node tests/scenario-engine.test.js && node tests/compra.test.js && node tests/rls.test.mjs",
+    "test:rls": "node tests/rls.test.mjs"
+  },
+  "build": {
+    "appId": "co.panorama.app",
+    "productName": "Panorama",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**",
+      "www/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Panorama",
+      "artifactName": "Panorama-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "Panorama-Portable-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/core": "^9.0.0"
+  }
+}

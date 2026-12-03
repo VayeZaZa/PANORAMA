@@ -2,7 +2,7 @@
    Uso: doble clic en ABRIR_EN_CELULAR.bat (o `node servidor-celular.js`). Cierra la ventana para detenerlo. */
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const ROOT = __dirname, PORT = 8080;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml' };
 
 http.createServer((req, res) => {
   let rel;

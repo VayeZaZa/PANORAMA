@@ -11,10 +11,6 @@
   });
   const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt.copShort(Math.abs(v));
   const pct = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt.num(Math.abs(v), Number.isInteger(v) ? 0 : 1) + ' %';
-  const ORIGIN = {
-    inventario: ['De tu inventario', 'tuyo'], movimientos: ['De tus movimientos en Dinero', 'tuyo'], tuyo: ['Escrito por ti', 'tuyo'],
-    guardado: ['Guardado con el escenario', 'tuyo'], ejemplo: ['Dato de ejemplo', 'ejemplo'], '': ['Sin dato', 'vacio']
-  };
   /* El elenco: cada personaje mueve una variable. good = 1 si subirla mejora la ganancia. */
   const CAST = [
     { key: 'sales', char: 'cliente', name: 'Clientes', q: '¿Vienen más o menos clientes?', good: 1 },
@@ -68,8 +64,9 @@
 
   function whatif(el) {
     const sector = PP.co().sector;
-    if (!model) { const base = scen.baseFromData(); model = { base, origin: scen.origins(base), manual: {}, sel: 'sales', name: '' }; }
-    model.manual ||= {}; model.sel ||= 'sales';
+    // Empieza vacío: la persona juega primero con los personajes y luego escribe sus propios números.
+    if (!model) model = { base: { units: 0, price: 0, cost: 0, usdShare: 0, ship: 0, fixed: 0, trm: Math.round(PP.live.trmNow()) }, origin: {}, manual: {}, sel: 'sales', name: '', step: 1 };
+    model.manual ||= {}; model.sel ||= 'sales'; model.step ||= 1;
     const b = model.base;
     const isEmpty = () => !(b.units > 0 && b.price > 0);
     const sugg = suggestions(b, sector);
@@ -90,7 +87,7 @@
     function drawScene() {
       const sc = scen.scene(b, deltas()), spots = PPScene.hotspots(sc);
       sceneBox.replaceChildren(h('div', { html: PPScene.stage(sc) }),
-        h('div', { class: 'sim-bubble' }, isEmpty() ? 'Cuéntame cómo va tu negocio y te muestro qué pasaría.' : !changed().length ? 'Toca a un personaje y cambia lo que pasa.' : sc.headline),
+        h('div', { class: 'sim-bubble' }, !changed().length ? '¡Juega con los valores en escenarios hipotéticos!' : isEmpty() ? '¡Muy bien! Cuando termines, toca «Continuar».' : sc.headline),
         ...CAST.map(c => {
           const [x, y] = spots[c.key], v = Number(model.manual[c.key]) || 0;
           return h('button', {
@@ -116,7 +113,7 @@
         oninput: e => setValue(c.key, Number(e.target.value) || 0)
       });
       const bump = d => { setValue(c.key, v() + d); input.value = v() || ''; };
-      const note = c.key === 'usd' && !(b.usdShare > 0) ? 'Hoy pusiste 0 % de tu costo en dólares, así que el dólar no te afecta. Cámbialo en «Mis números».'
+      const note = isEmpty() ? '' : c.key === 'usd' && !(b.usdShare > 0) ? 'Hoy pusiste 0 % de tu costo en dólares, así que el dólar no te afecta. Cámbialo en «Mis números».'
         : c.key === 'freight' && !(b.ship > 0) ? 'Hoy pusiste $0 de flete por unidad, así que el transporte no te afecta. Cámbialo en «Mis números».' : '';
       panel.replaceChildren(
         avatar(c.char, 'tranquilo', 96),
@@ -136,7 +133,7 @@
     /* Resultado ilustrado */
     function drawResult() {
       resultBox.replaceChildren();
-      if (isEmpty()) return;
+      if (isEmpty() || model.step !== 3) return;
       const today = scen.evaluate(b), d = deltas(), now = scen.evaluate(b, d), diff = now.profit - today.profit;
       const top = Math.max(today.profit, now.profit, 1);
       const pig = (label, r, mood) => h('div', { class: 'sim-pig' }, h('span', { class: 'kicker' }, label),
@@ -184,7 +181,7 @@
         return h('div', { class: 'sim-saved-row' }, h('div', { class: 'sim-saved-pig', html: PPScene.piggyBank(p > 0 ? 0.7 : 0, p < 0) }),
           h('div', null, h('strong', null, m.name), h('small', null, fmt.date(m.date))), h('b', { class: p < 0 ? 'neg' : '' }, fmt.cop(p)),
           PP.btn('Abrir', () => {
-            model = { id: m.id, name: m.name, base: { ...m.base }, origin: Object.fromEntries(Object.keys(m.base).map(k => [k, 'guardado'])), manual: Object.fromEntries(Object.entries(dl).filter(([, v]) => v)), sel: 'sales' };
+            model = { id: m.id, name: m.name, base: { ...m.base }, origin: Object.fromEntries(Object.keys(m.base).map(k => [k, 'guardado'])), manual: Object.fromEntries(Object.entries(dl).filter(([, v]) => v)), sel: 'sales', step: 3 };
             PP.render();
           }, 'soft sm'),
           h('button', { class: 'btn icon ghost sm', type: 'button', 'aria-label': 'Eliminar ' + m.name, onclick: () => { scen.store.remove(m.id); if (model.id === m.id) delete model.id; drawSaved(); } }, icon('trash')));
@@ -194,10 +191,9 @@
     /* Mis números: de dónde sale cada cifra */
     function drawReceipt() {
       const e = scen.evaluate(b);
-      const chips = keys => h('div', { class: 'sim-origins' }, [...new Set(keys.map(k => model.origin[k] || ''))].map(x => { const [t, kind] = ORIGIN[x] || ORIGIN['']; return h('span', { class: 'sim-origin ' + kind }, t); }));
       const line = (char, label, math, value, keys, cls = '') => h('div', { class: 'sim-line ' + cls }, avatar(char, 'tranquilo', 34),
-        h('div', null, h('strong', null, label), math ? h('small', null, math) : null, keys.length ? chips(keys) : null), h('b', null, fmt.cop(value)));
-      receipt.replaceChildren(isEmpty() ? h('p', { class: 'small muted' }, 'Escribe tus números abajo para empezar.') : h('div', { class: 'sim-receipt' },
+        h('div', null, h('strong', null, label), math ? h('small', null, math) : null), h('b', null, fmt.cop(value)));
+      receipt.replaceChildren(isEmpty() ? h('p', { class: 'small muted' }, 'Escribe tus números en las casillas de abajo.') : h('div', { class: 'sim-receipt' },
         line('cliente', 'Lo que vendes', fmt.num(b.units) + ' und × ' + fmt.cop(b.price), e.revenue, ['units', 'price']),
         line('proveedor', '− Lo que te cuesta lo vendido', fmt.num(b.units) + ' und × ' + fmt.cop(b.cost) + (b.usdShare ? ' · ' + fmt.num(b.usdShare) + ' % en dólares' : ''), e.cogs, ['cost']),
         b.ship ? line('camion', '− Transporte', fmt.num(b.units) + ' und × ' + fmt.cop(b.ship), e.freight, ['ship']) : null,
@@ -206,20 +202,44 @@
     }
     const fieldsBox = h('div', { class: 'form-grid two' }, FIELDS.map(([k, label, opt]) => PP.field({
       label, name: k, type: 'number', min: 0, value: b[k] || model.origin[k] ? b[k] : '', ...opt,
-      oninput: e => { b[k] = Math.max(0, Number(e.target.value) || 0); model.origin[k] = 'tuyo'; drawReceipt(); drawScene(); drawPanel(); drawResult(); }
+      oninput: e => { b[k] = Math.max(0, Number(e.target.value) || 0); model.origin[k] = 'tuyo'; drawReceipt(); drawResult(); }
     })));
-    const numbers = h('details', { class: 'card fold sim-numbers', open: isEmpty() },
-      h('summary', null, h('span', { class: 'bubble' }, icon('file')), 'Mis números · de dónde sale cada cifra'),
-      h('div', { class: 'stack' },
-        PP.db().demo ? h('div', { class: 'callout warn' }, icon('alert'), h('span', null, h('strong', null, 'Son datos de ejemplo. '), 'Cámbialos por los tuyos aquí abajo o bórralos en Ajustes.')) : null,
-        receipt, fieldsBox,
-        h('div', { class: 'row' }, PP.btn('Volver a tomar de mis datos', () => { const base = scen.baseFromData(); model.base = base; model.origin = scen.origins(base); PP.render(); }, 'ghost sm', 'refresh'))));
+    const err = h('p', { class: 'small', style: { color: 'var(--bad)', minHeight: '18px' }, role: 'alert' });
+    const top = () => requestAnimationFrame(() => document.querySelector('.sim-view')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    const create = () => {
+      if (!(b.units > 0)) { err.textContent = 'Escribe cuántas unidades vendes al mes.'; return; }
+      if (!(b.price > 0)) { err.textContent = 'Escribe tu precio promedio de venta.'; return; }
+      err.textContent = ''; model.step = 3; drawResult();
+      requestAnimationFrame(() => resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    };
+    const changesChips = () => changed().length
+      ? h('div', { class: 'sim-why' }, changed().map(c => { const v = Number(model.manual[c.key]), good = v * c.good > 0; return h('span', { class: 'sim-whychip ' + (good ? 'pos' : 'neg') }, avatar(c.char, good ? 'feliz' : 'preocupado', 30), c.name + ' ' + pct(v)); }))
+      : h('p', { class: 'small muted' }, 'No cambiaste ningún valor: el escenario mostrará tu negocio tal como está hoy.');
 
-    el.append(h('div', { class: 'sim-view' },
-      isEmpty() ? numbers : null,
-      h('section', { class: 'card sim-play' }, sceneBox, castBar, panel,
-        changed().length ? h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, PP.btn('Todo como hoy', () => { model.manual = {}; drawScene(); drawCast(); drawPanel(); drawResult(); }, 'ghost sm', 'refresh')) : null),
-      resultBox, isEmpty() ? null : numbers, savedBox));
+    if (model.step === 1) {
+      el.append(h('div', { class: 'sim-view' },
+        h('section', { class: 'card sim-play' },
+          h('div', null, h('span', { class: 'eyebrow' }, 'Paso 1 de 2'), h('h2', { style: { margin: '4px 0 0' } }, '¡Juega con los valores en escenarios hipotéticos!'),
+            h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Toca un personaje y dile cuánto sube (+) o baja (−). El cambio aparece en el dibujo.')),
+          sceneBox, castBar, panel,
+          h('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+            changed().length ? PP.btn('Todo como hoy', () => { model.manual = {}; PP.render(); }, 'ghost sm', 'refresh') : null,
+            PP.btn('Continuar', () => { model.step = 2; PP.render(); top(); }, 'primary', 'arrow'))),
+        savedBox));
+    } else {
+      el.append(h('div', { class: 'sim-view' },
+        h('section', { class: 'card sim-numbers' },
+          h('div', { class: 'stack' },
+            h('div', null, h('span', { class: 'eyebrow' }, 'Paso 2 de 2'), h('h2', { style: { margin: '4px 0 0' } }, 'Mis números · de dónde sale cada cifra')),
+            h('div', { class: 'callout' }, icon('info'), h('span', null, h('strong', null, '¿Para qué sirve esto? '),
+              'Con los números de hoy de tu negocio calculamos cuánto te queda al mes y cuánto te quedaría con los cambios que elegiste. Así ves el escenario en pesos antes de que pase.')),
+            h('div', null, h('p', { class: 'sim-sub', style: { margin: '0 0 6px' } }, 'Los cambios de tu escenario'), changesChips()),
+            fieldsBox, receipt, err,
+            h('div', { class: 'row between' },
+              PP.btn('Volver a los personajes', () => { model.step = 1; PP.render(); top(); }, 'ghost', 'back'),
+              PP.btn('Crear escenario', create, 'primary', 'arrow')))),
+        resultBox, savedBox));
+    }
     drawScene(); drawCast(); drawPanel(); drawReceipt(); drawResult(); drawSaved();
   }
 
@@ -310,7 +330,7 @@
         : ranked[0].name + ' gana por ' + fmt.num(top - ranked[1].score, 2) + ' puntos.'),
         h('span', { class: 'small' }, ranked[0].name + ' conserva o comparte el primer puesto en ' + holds + ' de ' + tests + ' pruebas al variar la importancia.'));
       if (PP.enabled().some(x => x.id === 'decisiones')) {
-        const record = PP.btn('Registrar esta decisión', () => PP.decide({ title: m.title, chosen: winners.length === 1 ? ranked[0].name : '',
+        const record = PP.btn('Registrar esta decisión', () => PP.decide({ title: m.title, chosen: winners.length === 1 ? ranked[0].name : '', options: ranked.map(r => ({ name: r.name, value: +r.score.toFixed(2) })), optUnit: 'pts',
           context: 'Matriz ponderada · ' + ranked.map(r => r.name + ' ' + fmt.num(r.score, 2)).join(' · ') + '. Criterios: ' + m.criteria.map((c, i) => criterionName(i) + ' (' + c.weight + ')').join(', '),
           expected: '', source: 'Matriz de decisión' }), 'primary', 'notebook');
         summary.append(record);
@@ -351,7 +371,7 @@
     render(el) {
       if (company !== PP.co().id) { company = PP.co().id; model = matrix = null; tab = 'whatif'; }
       if (PP.intent === 'matrix') tab = 'matrix';
-      el.append(PP.hero({ title: 'Escenarios', text: 'Toca a un personaje, cambia lo que pasa y mira cómo se llena o se vacía tu alcancía.', art: PPArt.escenarios }));
+      el.append(PP.hero({ title: 'Escenarios', text: 'Juega con los personajes, escribe tus números y crea tu escenario.', art: PPArt.escenarios }));
       const tabs = h('div', { class: 'tabs', role: 'tablist' }), body = h('div');
       [['whatif', '¿Qué pasaría si…?', 'compass'], ['matrix', 'Comparar opciones', 'target']].forEach(([id, l, ic]) => tabs.append(h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; PP.render(); } }, icon(ic, 'sm'), l)));
       el.append(tabs, body);

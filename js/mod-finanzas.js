@@ -94,32 +94,27 @@
     ], rows.slice(0, 300)) : h('p', { class: 'muted' }, 'Sin movimientos en este filtro.'), PP.exp.menu(() => ({ file: 'movimientos', name: 'Movimientos', title: 'Ingresos y gastos · ' + PP.co().name, columns: [{ label: 'Fecha', key: 'date' }, { label: 'Tipo', key: 'type' }, { label: 'Categoría', key: 'category', width: 22 }, { label: 'Nota', key: 'note', width: 30 }, { label: 'Ingreso', key: t => (t.type === 'ingreso' ? t.amount : ''), type: 'money' }, { label: 'Gasto', key: t => (t.type === 'gasto' ? t.amount : ''), type: 'money' }], rows, totals: [] })))));
   }
 
+  /* Calculadora: ¿cuánto debo vender para no perder? Empieza vacía; la persona escribe sus propios números. */
   function tools(el) {
-    el.append(PP.source({ name: 'Costos y margen del simulador', kind: 'estimado' }));
-    const base = PP.demo.base(PP.co().sector);
-    const fixedGuess = PP.metrics.finance().avgExpense;
-    const s = { fixed: Number.isFinite(fixedGuess) ? Math.round(fixedGuess * 0.55 / 1000) * 1000 : base.fixed, price: base.price, varCost: base.cost, cost: base.cost, margin: 35 };
-    const be = h('div'), pr = h('div');
+    const s = { fixed: NaN, price: NaN, varCost: NaN };
+    const be = h('div');
     const draw = () => {
       PP.clear(be);
+      if (![s.fixed, s.price, s.varCost].every(Number.isFinite)) return be.append(h('p', { class: 'muted small' }, 'Escribe tus tres números y aquí verás cuánto necesitas vender al mes para no perder.'));
       const cm = s.price - s.varCost;
-      if (!(cm > 0) || !(s.fixed >= 0)) { be.append(h('p', { class: 'muted small' }, 'El precio debe ser mayor que el costo variable.')); }
-      else {
-        const units = s.fixed / cm, sales = units * s.price, ch = h('div');
-        be.append(h('div', { class: 'grid g2' }, h('div', { class: 'callout good' }, icon('target'), h('span', null, h('strong', null, fmt.num(Math.ceil(units)) + ' unidades al mes'), h('br'), 'para cubrir costos fijos')), h('div', { class: 'callout' }, icon('wallet'), h('span', null, h('strong', null, fmt.cop(sales)), h('br'), 'en ventas mensuales'))),
-          h('p', { class: 'small muted mt-s' }, `Cada unidad deja ${fmt.cop(cm)} de contribución (${fmt.pct((cm / s.price) * 100)} del precio) para pagar los fijos.`), ch);
-        requestAnimationFrame(() => { const max = Math.ceil(units * 2), pts = []; for (let i = 0; i <= 10; i++) { const u = Math.round((max * i) / 10); pts.push({ x: fmt.num(u) + ' und', y: u * cm - s.fixed }); } PP.chart.line(ch, { series: [{ name: 'Utilidad', values: pts }], yFmt: fmt.copShort, height: 200, refLines: [{ y: 0, label: 'Equilibrio', color: 'var(--muted)' }] }); });
-      }
-      PP.clear(pr);
-      const price = s.cost / (1 - s.margin / 100), markup = ((price - s.cost) / s.cost) * 100;
-      pr.append(s.margin < 100 && s.cost > 0 ? h('div', { class: 'stack' }, h('div', { class: 'callout good' }, icon('dollar'), h('span', null, 'Precio sugerido: ', h('strong', null, fmt.cop(price)), ' (sin IVA)')),
-        h('p', { class: 'small muted' }, `Para ganar ${fmt.pct(s.margin, 0)} sobre el precio de venta, el recargo sobre el costo debe ser de ${fmt.pct(markup, 0)}. Error común: sumar ${fmt.pct(s.margin, 0)} al costo da ${fmt.cop(s.cost * (1 + s.margin / 100))} y solo deja ${fmt.pct((s.margin / (100 + s.margin)) * 100, 1)} de margen.`),
-        h('p', { class: 'small' }, 'Con IVA 19 %: ', h('strong', null, fmt.cop(price * 1.19)))) : h('p', { class: 'muted small' }, 'Revisa los valores.'));
+      if (!(cm > 0) || !(s.fixed >= 0)) return be.append(h('p', { class: 'muted small' }, 'El precio de venta debe ser mayor que lo que te cuesta cada unidad.'));
+      const units = s.fixed / cm, sales = units * s.price, ch = h('div');
+      be.append(h('div', { class: 'grid g2' }, h('div', { class: 'callout good' }, icon('target'), h('span', null, h('strong', null, fmt.num(Math.ceil(units)) + ' unidades al mes'), h('br'), 'para cubrir tus gastos fijos')), h('div', { class: 'callout' }, icon('wallet'), h('span', null, h('strong', null, fmt.cop(sales)), h('br'), 'en ventas mensuales'))),
+        h('p', { class: 'small muted mt-s' }, `Cada unidad te deja ${fmt.cop(cm)} (${fmt.pct((cm / s.price) * 100)} del precio) para pagar los gastos fijos.`), ch);
+      requestAnimationFrame(() => { const max = Math.max(10, Math.ceil(units * 2)), pts = []; for (let i = 0; i <= 10; i++) { const u = Math.round((max * i) / 10); pts.push({ x: fmt.num(u) + ' und', y: u * cm - s.fixed }); } PP.chart.line(ch, { series: [{ name: 'Utilidad', values: pts }], yFmt: fmt.copShort, height: 200, refLines: [{ y: 0, label: 'Equilibrio', color: 'var(--muted)' }] }); });
     };
-    const num = (label, key, opt = {}) => PP.field({ label, name: key, type: 'number', value: s[key], oninput: e => { s[key] = Number(e.target.value); draw(); }, ...opt });
-    el.append(h('div', { class: 'grid g2' },
-      PP.card('Punto de equilibrio', '¿Cuánto debo vender para no perder?', h('div', { class: 'stack' }, h('div', { class: 'form-grid three' }, num('Costos fijos al mes', 'fixed', { prefix: '$' }), num('Precio de venta', 'price', { prefix: '$' }), num('Costo variable und.', 'varCost', { prefix: '$' })), be)),
-      PP.card('Precio sugerido', 'A partir del costo y el margen que quieres', h('div', { class: 'stack' }, h('div', { class: 'form-grid two' }, num('Costo unitario', 'cost', { prefix: '$' }), num('Margen deseado', 'margin', { suffix: '%' })), pr))));
+    const num = (label, key, opt = {}) => PP.field({ label, name: key, type: 'number', min: 0, oninput: e => { s[key] = e.target.value === '' ? NaN : Number(e.target.value); draw(); }, ...opt });
+    el.append(PP.card('¿Cuánto debo vender para no perder?', 'Escribe tus números en cada casilla', h('div', { class: 'stack' },
+      h('div', { class: 'form-grid three' },
+        num('Gastos fijos al mes', 'fixed', { prefix: '$', hint: 'Arriendo, nómina, servicios y demás pagos que haces aunque no vendas.' }),
+        num('Precio de venta por unidad', 'price', { prefix: '$', hint: 'Lo que le cobras al cliente por cada unidad.' }),
+        num('Lo que te cuesta cada unidad', 'varCost', { prefix: '$', hint: 'Materia prima, mercancía o insumos de cada unidad.' })),
+      be)));
     draw();
   }
 
@@ -131,7 +126,7 @@
         actions: [PP.btn('Registrar movimiento', () => edit(), 'primary', 'plus')] }));
       const tabs = h('div', { class: 'tabs', role: 'tablist' }), body = h('div');
       [['resumen', 'Resumen', 'chart'], ['movimientos', 'Movimientos', 'sheet'], ['herramientas', 'Calculadoras', 'target']].forEach(([id, l, ic]) => tabs.append(h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; PP.render(); } }, icon(ic, 'sm'), l)));
-      el.append(tabs, PP.source({ name: PP.db().demo ? 'Movimientos registrados, incluidos ejemplos' : 'Movimientos y saldo registrados', kind: 'tuyo' }), body);
+      el.append(tabs, ...(tab === 'herramientas' ? [] : [PP.source({ name: PP.db().demo ? 'Movimientos registrados, incluidos ejemplos' : 'Movimientos y saldo registrados', kind: 'tuyo' })]), body);
       ({ resumen: summary, movimientos: movements, herramientas: tools })[tab](body);
     }
   });

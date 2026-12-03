@@ -1,0 +1,172 @@
+.dc-module {
+  min-width: 0;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.dc-module :is(button, input, select, textarea, summary) {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.dc-module :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.dc-module :is(h1, h2, p, dd, th, td, strong) {
+  overflow-wrap: anywhere;
+}
+
+.dc-section {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.dc-section h2 {
+  margin: 0 0 .75rem;
+  font-size: 1.25rem;
+}
+
+.dc-tabs, .dc-actions, .dc-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+
+.dc-tabs {
+  margin: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .5rem .75rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.dc-tab[aria-pressed="true"] {
+  border-bottom-color: var(--brand);
+  font-weight: 700;
+}
+
+.dc-count, .dc-chip {
+  display: inline-block;
+  border-radius: 1rem;
+  padding: .125rem .55rem;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.dc-chip {
+  width: fit-content;
+  font-weight: 650;
+}
+
+.dc-chip[data-state="propuesta"] { background: var(--warn-bg); color: var(--warn); }
+.dc-chip[data-state="aprobada"], .dc-chip[data-state="cerrada"] { background: var(--good-bg); color: var(--good); }
+.dc-chip[data-state="ejecutada"] { border: 1px solid var(--line); color: var(--ink); }
+.dc-chip[data-state="rechazada"] { background: var(--bad-bg); color: var(--bad); }
+.dc-example { border: 1px dashed var(--muted); }
+
+.dc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dc-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: .65rem;
+  padding: .9rem .55rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.dc-row:hover { background: var(--bg); }
+
+.dc-row-title { grid-column: 1 / -1; }
+.dc-row-title strong, .dc-muted { display: block; }
+.dc-muted { color: var(--muted); }
+.dc-type { display: inline-flex; gap: .4rem; align-items: center; }
+.dc-detail > .dc-actions:first-child { margin-bottom: 1rem; }
+
+.dc-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+}
+
+.dc-facts dt { color: var(--muted); }
+.dc-facts dd { margin: 0; }
+
+.dc-table-wrap { overflow-x: auto; }
+.dc-table { width: 100%; border-collapse: collapse; }
+.dc-table :is(th, td) {
+  padding: .65rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.dc-table thead { background: var(--bg); }
+.dc-chosen { background: var(--good-bg); }
+.dc-chosen th { border-inline-start: 4px solid var(--good); }
+
+.dc-module summary {
+  padding: .65rem 0;
+  cursor: pointer;
+}
+
+.dc-module pre, .dc-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.dc-form {
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+  width: min(100%, 34rem);
+  margin-top: .75rem;
+}
+
+.dc-field { display: grid; gap: .25rem; width: 100%; }
+.dc-field :is(input, select, textarea), .dc-share {
+  width: 100%;
+  padding: .5rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  color: var(--ink);
+  background: var(--card);
+  font: inherit;
+}
+
+.dc-field textarea, .dc-share { min-height: 5rem; resize: vertical; }
+
+.dc-timeline { padding-inline-start: 1.5rem; }
+.dc-timeline li, .dc-task, .dc-comment { padding-block: .5rem; border-bottom: 1px solid var(--line); }
+.dc-task { display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; }
+.dc-comment p { margin: .25rem 0; }
+
+.dc-cost { display: grid; grid-template-columns: 1fr auto; gap: .25rem .5rem; margin-bottom: .65rem; }
+.dc-track { grid-column: 1 / -1; height: .65rem; background: var(--line); border-radius: 1rem; overflow: hidden; }
+.dc-track span { display: block; height: 100%; background: var(--muted); }
+.dc-track .dc-actual { background: var(--brand); }
+
+@media (min-width: 720px) {
+  .dc-row { grid-template-columns: 2fr 1.3fr 1.2fr auto; }
+  .dc-row-title { grid-column: auto; }
+}

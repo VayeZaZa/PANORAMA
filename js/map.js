@@ -38,6 +38,6 @@
         h('text', { x, y: below ? y + 18 : y - 42, 'text-anchor': 'middle', class: 'pin-label' }, c.name));
     };
     pin(from, 'a', 'A', to); if (from.id !== to.id) pin(to, 'b', 'B', from);
-    el.append(svg, h('span', { class: 'map-credit' }, coords && coords.length ? 'Ruta: OSRM · © OpenStreetMap' : 'Línea de referencia'));
+    el.append(svg, h('span', { class: 'map-credit' }, coords && coords.length ? 'Ruta: © OpenStreetMap' : 'Línea de referencia'));
   };
 })();

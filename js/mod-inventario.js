@@ -15,7 +15,8 @@
       PP.field({ label: 'Precio de venta', name: 'price', type: 'number', value: p.price, prefix: '$', hint: 'Déjalo vacío si es insumo' }),
       PP.field({ label: 'Stock actual', name: 'stock', type: 'number', value: p.stock }),
       PP.field({ label: 'Stock mínimo', name: 'minStock', type: 'number', value: p.minStock, hint: 'Te avisamos al llegar aquí' }),
-      PP.field({ label: 'Unidad', name: 'unit', value: p.unit }),
+      PP.field({ label: 'Unidad', name: 'unit', value: p.unit, list: 'pp-unidades', placeholder: (PP.tema?.unidades(PP.co()) || [['und']])[0][0], hint: PP.tema ? 'De tu sector: ' + PP.tema.unidades(PP.co()).map(([n, kg]) => kg && kg !== 1 ? n + ' (' + fmt.num(kg, kg % 1 ? 1 : 0) + ' kg)' : n).join(', ') : null }),
+      h('datalist', { id: 'pp-unidades' }, (PP.tema?.unidades(PP.co()) || []).map(([n]) => h('option', { value: n }))),
       PP.field({ label: 'Ventas o consumo al mes', name: 'monthlySales', type: 'number', value: p.monthlySales, hint: 'Para calcular cobertura' }),
       h('div', { class: 'span-all', style: { padding: '14px', background: 'var(--surface-2)', borderRadius: '14px' } },
         h('p', { class: 'small', style: { fontWeight: 600, marginBottom: '10px' } }, 'Para cotizar envíos (por unidad)'),
@@ -26,6 +27,9 @@
       { label: 'Guardar', kind: 'primary', onClick: () => {
         const v = PP.read(f); if (!v.name) { PP.toast('Escribe el nombre', 'bad'); return false; }
         ['cost', 'price', 'stock', 'minStock', 'monthlySales', 'weightKg', 'l', 'w', 'h'].forEach(k => { if (Number.isNaN(v[k])) v[k] = k === 'minStock' ? NaN : 0; });
+        // Si la unidad del sector tiene peso conocido (carga = 125 kg, bulto = 50 kg…) y no se escribió el peso, se usa ese.
+        const kgUnidad = PP.tema?.kgDe(PP.co(), v.unit);
+        if (!(v.weightKg > 0) && kgUnidad) v.weightKg = kgUnidad;
         PP.upsert('products', { ...p, ...v }); PP.toast('Producto guardado'); PP.render(); } }] });
   }
   function adjust(p) {

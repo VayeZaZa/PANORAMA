@@ -18,7 +18,7 @@
       for (const [k, v] of Object.entries(attrs)) {
         if (v === undefined || v === null || v === false) continue;
         if (k === 'class') el.setAttribute('class', v);
-        else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+        else if (k === 'style' && typeof v === 'object') for (const [p, val] of Object.entries(v)) { if (p.startsWith('--')) el.style.setProperty(p, val); else el.style[p] = val; } // acepta variables CSS (--x)
         else if (k === 'html') el.innerHTML = v; // solo contenido propio (iconos/ilustraciones)
         else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else if (k === 'value' && !isSvg) el.value = v;
@@ -84,6 +84,7 @@
     menu: 'M4 7h16M4 12h16M4 17h16',
     refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
     users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-6 9a6 6 0 0 1 12 0M16 3.5a4 4 0 0 1 0 7.5M21 20a6 6 0 0 0-4-5.6',
+    user: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm-7.5 9a7.5 7.5 0 0 1 15 0',
     star: 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9L12 3Z',
     target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-4a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-4a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z',
     rain: 'M7 15a4 4 0 0 1-.5-8A6 6 0 0 1 18 8a3.5 3.5 0 0 1 0 7M8 18l-1 2m5-2-1 2m5-2-1 2',
@@ -261,7 +262,6 @@
   PP.remove = (coll, id) => { current.data[coll] = current.data[coll].filter(x => x.id !== id); PP.save(); };
 
   /* ---------------- Tono: cercano / profesional ---------------- */
-  PP.t = (cercano, formal) => (current.company?.tone === 'formal' ? formal : cercano);
 
   /* ---------------- Tema y marca ---------------- */
   PP.theme = {
@@ -275,12 +275,20 @@
       { name: 'Coral', brand: '#b84a5a', accent: '#3f7f8c' },
       { name: 'Selva', brand: '#2f6b2f', accent: '#e2b04a' }
     ],
-    apply(c) {
-      const r = document.documentElement;
-      // Los verdes por defecto usan el tono original de Panorama; cualquier otro color elegido se respeta.
+    // Colores efectivos. Sin colores propios (#0f8a65 es el valor inicial), la empresa usa la paleta de su sector;
+    // si no hay sector, el tono original de Panorama. Cualquier color que la empresa elija se respeta.
+    colors(c) {
       const def = !c || !c.brand || c.brand === '#0f8a65';
-      r.style.setProperty('--brand', def ? '#285c49' : c.brand);
-      r.style.setProperty('--accent', def ? '#c99a5b' : c.accent || '#c99a5b');
+      const t = def && c?.sector && PP.tema ? PP.tema.temaSector(c.sector) : null;
+      return { brand: def ? (t?.color || '#285c49') : c.brand, accent: def ? (t?.acento || '#c99a5b') : c.accent || '#c99a5b', custom: !def };
+    },
+    apply(c) {
+      const r = document.documentElement, k = PP.theme.colors(c);
+      r.style.setProperty('--brand', k.brand);
+      r.style.setProperty('--accent', k.accent);
+      // Paisaje del tema de la empresa (elegido en «Hazla tuya»): se repite en encabezados, tarjetas, ventanas y menú.
+      const fondo = c?.sector && PP.tema ? PP.tema.fondo(PP.tema.of(c).paisaje) : '';
+      if (fondo) { r.style.setProperty('--sx-paisaje', fondo); r.dataset.sx = '1'; } else { r.style.removeProperty('--sx-paisaje'); delete r.dataset.sx; }
       document.title = c ? c.name + ' · Panorama' : 'Panorama · Centro de decisiones para empresas';
     },
     mode(m) {

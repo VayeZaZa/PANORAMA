@@ -67,7 +67,7 @@
       const last = col(Math.max(0, s.columns.length - 1));
       return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${out.join('')}</sheetData>${s.rows.length ? `<autoFilter ref="A${headRow}:${last}${headRow + s.rows.length}"/>` : ''}</worksheet>`;
     };
-    const brand = (PP.co()?.brand || '#285c49').replace('#', '').toUpperCase();
+    const brand = PP.theme.colors(PP.co()).brand.replace('#', '').toUpperCase();
     const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>
 <fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FF${brand}"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF627567"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
@@ -90,7 +90,7 @@
 
   /* ---------- Word (.doc basado en HTML, abre en Word / LibreOffice / Google Docs) ---------- */
   function doc(filename, title, bodyHtml) {
-    const c = PP.co() || {}, brand = c.brand || '#285c49';
+    const c = PP.co() || {}, brand = PP.theme.colors(c).brand;
     const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${PP.esc(title)}</title>
 <style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1d3328}h1{font-family:Georgia,serif;color:${brand};font-size:24pt;margin:0 0 4pt}h2{color:${brand};font-size:15pt;border-bottom:2px solid ${brand};padding-bottom:3pt;margin-top:20pt}h3{font-size:12pt;margin:12pt 0 4pt}table{border-collapse:collapse;width:100%;margin:6pt 0}th{background:${brand};color:#fff;text-align:left;padding:5pt;font-size:10pt}td{border-bottom:1px solid #d9ddd5;padding:5pt;font-size:10pt}.r{text-align:right}.muted{color:#627567}.kpi td{border:0;padding:8pt;background:#f2f3ec}.kpi b{font-size:16pt;color:${brand}}.note{background:#f4f2ea;padding:8pt;border-left:3px solid ${brand}}</style></head>
 <body><table style="border:0"><tr>${c.logo ? `<td style="border:0;width:70pt"><img src="${c.logo}" width="60" height="60"></td>` : ''}<td style="border:0"><h1>${PP.esc(title)}</h1><div class="muted">${PP.esc(c.name || '')}${c.nit ? ' · NIT ' + PP.esc(c.nit) : ''} · ${PP.fmt.date(PP.today())}</div></td></tr></table>${bodyHtml}

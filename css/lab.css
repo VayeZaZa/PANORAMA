@@ -1,0 +1,99 @@
+.lb-lab { font-size: 1rem; color: var(--ink); }
+.lb-lab h2 { margin-block: .6em .35em; }
+.lb-lab small { display: block; font-size: 1rem; color: var(--muted); }
+.lb-lab button, .lb-lab select, .lb-lab input, .lb-fold summary { min-height: 44px; font: inherit; }
+.lb-lab button:focus-visible, .lb-lab input:focus-visible, .lb-fold summary:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+.lb-cards, .lb-work, .lb-compare, .lb-numbers {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lb-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: .7rem 1rem;
+  border-radius: .75rem;
+  text-align: left;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lb-card:hover { border-color: var(--brand); }
+.lb-character { width: 58px; height: 58px; flex: 0 0 58px; }
+.lb-character svg { width: 100%; height: 100%; }
+.lb-switch, .lb-guesses, .lb-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.lb-switch input { accent-color: var(--brand); width: 24px; margin-right: .3rem; }
+.lb-guesses button, .lb-range button {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: .45rem;
+  cursor: pointer;
+  min-width: 44px;
+  padding-inline: .6rem;
+}
+.lb-guesses button[aria-pressed="true"] { border-color: var(--brand); background: var(--good-bg); }
+.lb-lever { padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.lb-lever-label { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.lb-lever-label strong, .lb-metrics strong { font-size: clamp(1.25rem, 3vw, 1.7rem); }
+.lb-lever-label strong { color: var(--brand); white-space: nowrap; }
+.lb-range { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: .55rem; }
+.lb-range input { width: 100%; accent-color: var(--brand); margin: 0; }
+.lb-range button:disabled { opacity: .55; cursor: default; }
+.lb-work a { display: inline-flex; min-height: 44px; align-items: center; }
+.lb-result { background: var(--card); padding: .85rem; border: 1px solid var(--line); border-radius: .65rem; }
+.lb-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.lb-metrics strong, .lb-metrics span { display: block; overflow-wrap: anywhere; }
+.lb-scale { display: block; color: var(--brand); width: min(100%, 240px); margin: 0 auto .55rem; }
+.lb-three { display: grid; gap: .55rem; }
+.lb-weigh { display: grid; gap: .25rem; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.lb-weigh-track { grid-row: 2; grid-column: 1 / -1; height: .65rem; }
+.lb-weigh-track span { display: block; height: 100%; background: var(--muted); border-radius: .25rem; }
+.lb-best .lb-weigh-track span { background: var(--good); }
+.lb-weigh-track .lb-negative { background: var(--bad); }
+.lb-bar-row { margin-bottom: .75rem; }
+.lb-bar-row > div:first-child { display: flex; justify-content: space-between; gap: .5rem; }
+.lb-bar { display: flex; height: 1.65rem; background: var(--bg); overflow: hidden; border-radius: .25rem; }
+.lb-segment { display: block; flex: 0 0 auto; transition: width .24s ease; }
+.lb-part-0 { background: var(--brand); }
+.lb-part-1 { background: #356491; }
+.lb-part-2 { background: #b76820; }
+.lb-part-3 { background: #6d5577; }
+.lb-legend { display: flex; flex-wrap: wrap; gap: .35rem .75rem; list-style: none; padding: 0; margin: 0; }
+.lb-legend span { display: inline-block; width: .75rem; height: .75rem; border-radius: .15rem; margin-right: .35rem; }
+.lb-signal { display: flex; align-items: center; gap: .5rem; margin: .8rem 0 0; }
+.lb-signal::before { content: ''; border-radius: 50%; height: .8rem; width: .8rem; flex: 0 0 .8rem; }
+.lb-red::before { background: var(--bad); }
+.lb-yellow::before { background: var(--warn); }
+.lb-green::before { background: var(--good); }
+.lb-timeline { margin: 0; list-style: none; padding: 0 0 0 .8rem; border-left: 2px solid var(--brand); }
+.lb-timeline li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .2rem .5rem; padding-block: .25rem; }
+.lb-phrase { font-size: 1.15rem; font-weight: 700; }
+.lb-fold { padding-block: .25rem .65rem; border-top: 1px solid var(--line); }
+.lb-fold summary { padding-block: .55rem; cursor: pointer; font-weight: 700; }
+.lb-actions { margin-block: .8rem; align-items: end; }
+.lb-numbers label, .lb-actions label, .lb-compare label { display: grid; gap: .2rem; }
+.lb-lab input[type="text"], .lb-lab input[type="number"], .lb-lab select {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: .4rem;
+  padding-inline: .65rem;
+}
+.lb-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.lb-compare .lb-result { padding: .5rem; }
+.lb-compare .lb-metrics { grid-template-columns: minmax(0, 1fr); }
+.lb-compare h3, .lb-compare p { overflow-wrap: anywhere; }
+@media (min-width: 640px) {
+  .lb-cards, .lb-numbers, .lb-work { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-segment { transition: none; }
+}

@@ -3,6 +3,19 @@
   'use strict';
   const { h, icon, fmt } = PP;
   const lvl = s => (s >= 15 ? 'Crítico' : s >= 10 ? 'Alto' : s >= 5 ? 'Medio' : 'Bajo');
+  const isUuid = id => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id || '');
+  // Equipo y tareas viven en Supabase: se traen antes de armar el Excel (si hay sesión y la empresa está en la nube).
+  let team = null;
+  async function prefetch() {
+    const c = PP.co();
+    if (!c || !isUuid(c.id) || !PP.cloud?.enabled() || !PP.state.user?.cloud || !PP.net) return team = null;
+    try { const [members, tasks] = await Promise.all([PP.net.members(), PP.net.tasks()]); team = { companyId: c.id, members, tasks }; }
+    catch { team = null; }
+    return team;
+  }
+  async function excelFull() { await prefetch(); excelAll(); }
+  const ROLES = { owner: 'Dueño', admin: 'Administrador', editor: 'Editor', lector: 'Lector' };
+  const ESTADOS = { pendiente: 'Pendiente', en_curso: 'En curso', hecha: 'Hecha' };
 
   function excelAll() {
     const c = PP.co(), d = PP.db(), f = PP.metrics.finance(12), inv = PP.metrics.inventory(), hl = PP.metrics.health();
@@ -20,7 +33,7 @@
         { k: 'Caja disponible', v: d.cash.balance ?? '', n: '' },
         { k: 'Riesgos abiertos', v: d.risks.filter(r => r.status !== 'cerrado').length, n: d.risks.filter(r => r.status !== 'cerrado' && r.prob * r.impact >= 15).length + ' críticos' },
         { k: 'Decisiones en curso', v: d.decisions.filter(x => x.status !== 'cerrada').length, n: '' },
-        { k: 'Ahorro estimado en envíos', v: PP.sum(d.shipments, x => x.saving), n: d.shipments.length + ' envíos guardados' }
+        { k: 'Fletes pagados (real)', v: PP.sum(d.shipments, x => x.realCost || 0), n: d.shipments.filter(x => x.realCost > 0).length + ' de ' + d.shipments.length + ' envíos con costo real' }
       ]
     }];
     if (f.has) sheets.push({ name: 'Flujo mensual', title: 'Ingresos y gastos por mes', columns: [{ label: 'Mes', key: 'month' }, { label: 'Ingresos', key: 'income', type: 'money' }, { label: 'Gastos', key: 'expense', type: 'money' }, { label: 'Utilidad', key: 'net', type: 'money' }, { label: 'Margen', key: r => (r.income ? (r.net / r.income) * 100 : ''), type: 'pct' }], rows: f.rows, totals: ['income', 'expense', 'net'] });
@@ -28,10 +41,16 @@
     if (d.products.length) sheets.push({ name: 'Inventario', columns: [{ label: 'SKU', key: 'sku' }, { label: 'Producto', key: 'name', width: 30 }, { label: 'Categoría', key: 'category' }, { label: 'Stock', key: 'stock', type: 'number' }, { label: 'Mínimo', key: 'minStock', type: 'number' }, { label: 'Costo', key: 'cost', type: 'money' }, { label: 'Precio', key: 'price', type: 'money' }, { label: 'Valor stock', key: p => p.cost * p.stock, type: 'money' }, { label: 'Ventas/mes', key: 'monthlySales', type: 'number' }, { label: 'Peso kg', key: 'weightKg', type: 'number' }], rows: d.products, totals: [] });
     if (d.suppliers.length) sheets.push({ name: 'Proveedores', columns: [{ label: 'Proveedor', key: 'name', width: 30 }, { label: 'Categoría', key: 'category' }, { label: 'Ciudad', key: s => city(s.city) || s.cityName }, { label: 'Puntaje', key: s => (Number.isFinite(PP.supplierScore(s)) ? +PP.supplierScore(s).toFixed(2) : ''), type: 'number' }, { label: 'Entrega días', key: 'leadDays', type: 'number' }, { label: 'Pago', key: 'terms' }, { label: 'Contacto', key: 'contact' }, { label: 'Teléfono', key: s => PP.web.links.phone(s.rawPhone ?? s.phone, s.dept || PP.web.deptOf(s.city)) }, { label: 'Correo', key: s => PP.web.links.mail(s.email), width: 26 }, { label: 'Fuente', key: s => s.demo ? 'Ejemplo' : s.source || 'Agregado por mí' }, { label: 'Registro', key: 'sourceUrl' }, { label: 'Consultado', key: 'checkedAt' }], rows: d.suppliers });
     if (d.quotes.length) sheets.push({ name: 'Cotizaciones', columns: [{ label: 'Producto', key: q => prod(q.productId), width: 28 }, { label: 'Proveedor', key: q => sup(q.supplierId), width: 28 }, { label: 'Precio', key: 'price', type: 'number' }, { label: 'Moneda', key: 'currency' }, { label: 'Mínimo', key: 'minQty', type: 'number' }, { label: 'Fecha', key: 'date' }], rows: d.quotes });
-    if (d.shipments.length) sheets.push({ name: 'Envíos', title: 'Envíos · costos y ahorros estimados', columns: [{ label: 'Fecha', key: 'date' }, { label: 'Origen', key: x => city(x.origin) }, { label: 'Destino', key: x => city(x.dest) }, { label: 'Kg', key: 'kg', type: 'number' }, { label: 'Opción', key: 'option', width: 28 }, { label: 'Total', key: 'total', type: 'money' }, { label: 'Ahorro', key: 'saving', type: 'money' }], rows: d.shipments, totals: ['total', 'saving'] });
+    if (d.shipments.length) sheets.push({ name: 'Envíos', title: 'Envíos · estimado vs. real', columns: [{ label: 'Fecha', key: x => x.shipDate || x.date }, { label: 'Origen', key: x => city(x.origin) }, { label: 'Destino', key: x => city(x.dest) }, { label: 'Kg', key: 'kg', type: 'number' }, { label: 'Opción', key: 'option', width: 28 }, { label: 'Transportadora', key: 'carrier', width: 20 }, { label: 'Estado', key: x => x.status || 'programado' }, { label: 'Estimado', key: 'total', type: 'money' }, { label: 'Real', key: 'realCost', type: 'money' }], rows: d.shipments, totals: ['total', 'realCost'] });
     if (d.imports.length) sheets.push({ name: 'Importaciones', columns: [{ label: 'Nombre', key: 'name', width: 30 }, { label: 'Fecha', key: 'date' }, { label: 'FOB USD', key: 'fob', type: 'number' }, { label: 'Unidades', key: 'units', type: 'number' }, { label: 'TRM', key: 'trm', type: 'money' }, { label: 'Costo unitario', key: 'unit', type: 'money' }, { label: 'Margen', key: 'margin', type: 'pct' }, { label: 'TRM equilibrio', key: 'breakEven', type: 'money' }], rows: d.imports });
     if (d.risks.length) sheets.push({ name: 'Riesgos', columns: [{ label: 'Riesgo', key: 'title', width: 36 }, { label: 'Categoría', key: 'category' }, { label: 'Prob.', key: 'prob', type: 'number' }, { label: 'Impacto', key: 'impact', type: 'number' }, { label: 'Prioridad', key: r => r.prob * r.impact, type: 'number' }, { label: 'Nivel', key: r => lvl(r.prob * r.impact) }, { label: 'Mitigación', key: 'mitigation', width: 40 }, { label: 'Responsable', key: 'owner' }, { label: 'Revisión', key: 'review' }, { label: 'Estado', key: 'status' }], rows: d.risks });
     if (d.decisions.length) sheets.push({ name: 'Decisiones', columns: [{ label: 'Fecha', key: 'date' }, { label: 'Decisión', key: 'title', width: 36 }, { label: 'Elegida', key: 'chosen', width: 22 }, { label: 'Esperado', key: 'expected', width: 30 }, { label: 'Responsable', key: 'owner' }, { label: 'Revisión', key: 'review' }, { label: 'Estado', key: 'status' }, { label: 'Resultado real', key: 'actual', width: 30 }, { label: 'Comparación', key: 'outcome' }], rows: d.decisions });
+    if (PP.tema) sheets.push(...PP.tema.hojas(c));
+    if (team && team.companyId === c.id) {
+      const who = id => team.members.find(m => m.user_id === id)?.profile?.name || '';
+      if (team.tasks.length) sheets.push({ name: 'Tareas', title: 'Tareas del equipo', columns: [{ label: 'Tarea', key: 'title', width: 36 }, { label: 'Detalle', key: x => x.detail || '', width: 40 }, { label: 'Responsable', key: x => who(x.assignee), width: 24 }, { label: 'Estado', key: x => ESTADOS[x.status] || x.status }, { label: 'Fecha límite', key: x => x.due || '' }, { label: 'Creada', key: x => (x.created_at || '').slice(0, 10) }], rows: team.tasks });
+      if (team.members.length) sheets.push({ name: 'Equipo', title: 'Personas de ' + c.name, columns: [{ label: 'Nombre', key: x => x.profile?.name || '', width: 28 }, { label: 'Rol', key: x => ROLES[x.role] || x.role }, { label: 'Cargo', key: x => x.cargo || x.profile?.cargo || '', width: 22 }, { label: 'Desde', key: x => (x.joined_at || '').slice(0, 10) }], rows: team.members });
+    }
     PP.exp.xlsx('panorama-' + PP.exp.slug(c.name) + '-' + PP.today(), sheets);
     PP.toast('Libro de Excel con ' + sheets.length + ' hojas generado');
   }
@@ -76,20 +95,21 @@
     inp.click();
   }
 
-  PP.reports = { excelAll, wordReport, backup };
+  PP.reports = { excelAll, excelFull, prefetch, wordReport, backup };
 
   PP.register({
     id: 'reportes', title: 'Reportes', icon: 'file', group: 'empresa', order: 1, always: true, desc: 'Excel, Word, PDF y copias',
     render(el) {
+      prefetch();
       el.append(PP.hero({ title: 'Reportes', text: 'Descarga tu información en Excel, Word o PDF.', art: PPArt.reportes }));
       const tile = (ic, title, text, btns) => h('div', { class: 'card stack', style: { alignContent: 'start' } }, h('span', { class: 'bubble', style: { width: '48px', height: '48px', borderRadius: '16px' } }, icon(ic, 'lg')), h('h3', null, title), h('p', { class: 'muted small' }, text), h('div', { class: 'row' }, btns));
       el.append(h('div', { class: 'grid g3' },
-        tile('sheet', 'Libro de Excel completo', 'Una hoja por tema: resumen, flujo mensual, inventario, proveedores, cotizaciones, envíos, importaciones, riesgos y decisiones. Con filtros, totales y tu color de marca.', [PP.btn('Descargar .xlsx', excelAll, 'primary', 'download')]),
+        tile('sheet', 'Libro de Excel completo', 'Una hoja por tema: resumen, flujo mensual, inventario, proveedores, cotizaciones, envíos, importaciones, riesgos, decisiones, indicadores y obligaciones de tu sector y, si usas la nube, tareas y equipo. Con filtros, totales y tu color de marca.', [PP.btn('Descargar .xlsx', excelFull, 'primary', 'download')]),
         tile('file', 'Informe ejecutivo (Word)', 'Salud de la empresa, alertas, finanzas, inventario, proveedores, riesgos y decisiones. Con tu logo, listo para la junta o el banco.', [PP.btn('Descargar .doc', wordReport, 'primary', 'download')]),
         tile('eye', 'Imprimir o guardar PDF', 'Abre la vista de impresión del navegador para cualquier pantalla. Elige «Guardar como PDF» como impresora.', [PP.btn('Imprimir Inicio', () => { PP.go('dashboard'); setTimeout(() => window.print(), 600); }, 'soft', 'file'), PP.btn('Esta página', () => window.print(), 'ghost')])));
       el.append(h('div', { class: 'section-title' }, h('h2', null, 'Copias de seguridad')));
       el.append(h('div', { class: 'grid g2' },
-        PP.card('Descargar copia', 'Todos los datos de ' + PP.co().name + ' en un archivo', h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Tus datos viven en este navegador. Descarga una copia con frecuencia y guárdala en tu nube; así puedes pasar tu información a otro computador.'), h('div', { class: 'row' }, PP.btn('Descargar respaldo', backup, 'primary', 'download')))),
+        PP.card('Descargar copia', 'Todos los datos de ' + PP.co().name + ' en un archivo', h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Si entras con tu cuenta, tus datos ya se guardan en la nube. Sin cuenta, viven solo en este equipo: descarga una copia con frecuencia para no perderlos o pasarlos a otro computador.'), h('div', { class: 'row' }, PP.btn('Descargar respaldo', backup, 'primary', 'download')))),
         PP.card('Restaurar copia', 'Desde un archivo .json de Panorama', h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Reemplaza los datos de la empresa actual por los del archivo.'), h('div', { class: 'row' }, PP.btn('Elegir archivo', restore, 'ghost', 'upload'))))));
     }
   });

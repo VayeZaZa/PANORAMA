@@ -52,7 +52,8 @@
         const ok = d.products.filter(p => !(Number.isFinite(p.minStock) && p.stock <= p.minStock)).length;
         parts.push({ label: 'Inventario', value: (ok / d.products.length) * 100, text: ok + ' de ' + d.products.length + ' productos con stock sano' });
       }
-      if (on.has('riesgos')) {
+      // Solo cuenta si ya registró riesgos: sin registros no hay con qué medir (antes salía 100 en una empresa vacía).
+      if (on.has('riesgos') && d.risks.length) {
         const open = d.risks.filter(r => r.status !== 'cerrado');
         const crit = open.filter(r => r.prob * r.impact >= 15).length, high = open.filter(r => r.prob * r.impact >= 10 && r.prob * r.impact < 15).length;
         parts.push({ label: 'Riesgos', value: PP.clamp(100 - crit * 22 - high * 9, 0, 100), text: crit + ' críticos · ' + high + ' altos abiertos' });
@@ -102,10 +103,6 @@
     }
   };
 
-  function greeting() {
-    const hr = Number(new Intl.DateTimeFormat('es-CO', { hour: 'numeric', hour12: false, timeZone: 'America/Bogota' }).format(new Date()));
-    return hr < 12 ? 'Buenos días' : hr < 19 ? 'Buenas tardes' : 'Buenas noches';
-  }
 
   /* Cada acción usa el primer módulo disponible de su lista. */
   const ART = { envios: 'envios', proveedores: 'proveedores', inventario: 'inventario', finanzas: 'finanzas', divisas: 'divisas', escenarios: 'escenarios', riesgos: 'riesgos', decisiones: 'decisiones' };
@@ -127,7 +124,7 @@
   }
 
   PP.register({
-    id: 'dashboard', title: 'Inicio', icon: 'home', group: 'inicio', order: 0, always: true, live: ['trm', 'wx'],
+    id: 'dashboard', title: 'Inicio', icon: 'home', group: 'inicio', order: 0, always: true, live: ['trm', 'wx', 'precio'],
     render(el) {
       const c = PP.co(), d = PP.db(), on = new Set(c.modules), u = PP.state.user;
       const alerts = PP.metrics.alerts().sort((a, b) => ORDER[a.tone] - ORDER[b.tone]);
@@ -137,9 +134,9 @@
         h('div', null,
           h('span', { class: 'kicker' }, date),
           h('h1', null, 'Un mejor ', h('span', null, 'panorama.')),
-          h('p', null, PP.t(`Hola, ${first}. Cotiza, compara y decide con la información de ${c.name} en un solo lugar.`, `${greeting()}, ${u.name}. Cotice, compare y decida con la información de ${c.name} en un solo lugar.`)),
+          h('p', null, `Hola, ${first}. Cotiza, compara y decide con la información de ${c.name} en un solo lugar.`),
           d.demo ? h('button', { class: 'btn sm soft', type: 'button', onclick: () => PP.go('ajustes') }, 'Datos de ejemplo') : null),
-        h('img', { src: 'assets/ilustracion-panorama.png', alt: '', width: 420, height: 280 })));
+        PP.tema ? PP.tema.portada(c) : h('img', { src: 'assets/ilustracion-panorama.png', alt: '', width: 420, height: 280 })));
 
       const bento = h('div', { class: 'bento' });
       el.append(bento);
@@ -151,7 +148,7 @@
       if (fin) fact(fin.lastFull ? 'Ganancia de ' + fmt.month(fin.lastFull.month).split(' ')[0] + (d.demo ? ' (ejemplo)' : '') : 'Ganancia del mes', fin.lastFull ? fmt.copShort(fin.lastFull.net) : '—', 'finanzas');
       if (on.has('inventario')) fact('Por pedir', String(PP.metrics.inventory().low.length), 'inventario');
       if (on.has('riesgos')) fact('Riesgos abiertos', String(d.risks.filter(r => r.status !== 'cerrado').length), 'riesgos');
-      if (facts.length < 3 && on.has('envios')) fact('Ahorro estimado en envíos', fmt.copShort(PP.sum(d.shipments, x => x.saving || 0)), 'envios');
+      if (facts.length < 3 && on.has('envios')) fact('Envíos por llegar', String(d.shipments.filter(x => x.status !== 'entregado').length), 'envios');
       if (facts.length < 3 && on.has('decisiones')) fact('Decisiones activas', String(d.decisions.filter(x => x.status !== 'cerrada').length), 'decisiones');
       const word = !Number.isFinite(hl.score) ? 'Registra tus datos' : score >= 70 ? 'Tu empresa va bien' : score >= 45 ? 'Hay cosas por mejorar' : 'Necesita atención';
       const weakest = hl.parts.length ? hl.parts.reduce((a, b) => (b.value < a.value ? b : a)) : null;
@@ -189,8 +186,13 @@
           h('div', { class: 'big-num' }, fmt.num(PP.sum(wx, p => p.value)) + ' mm'),
           PP.live.citation(PP.live.weather(city)), h('div', { class: 'days' }, wx.map(p => h('div', { class: 'day', title: fmt.dateShort(p.date) + ': ' + fmt.num(p.value, 1) + ' mm' }, h('i', null, h('span', { style: { height: (p.value / max) * 100 + '%' } })), new Date(p.date + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'narrow' }))))));
       }
+      // Precio del café o del cacao, para las empresas de esos sectores.
+      if (PP.tema) PP.tema.precios(c).forEach(p => { const box = h('div'); widgets.push(widget(p.title, p.badge, ...p.nodes(box))); later.push(() => p.chart(box)); });
       const span = widgets.length === 1 ? 'b-12' : widgets.length === 2 ? 'b-7' : 'b-4';
       widgets.forEach((w, i) => { w.classList.add(widgets.length === 2 && i === 1 ? 'b-5' : span); bento.append(w); });
+
+      /* Tu sector: indicadores, proveedores, obligaciones y riesgos propios de la actividad */
+      if (PP.tema) bento.append(PP.tema.card(c));
 
       /* Pendientes */
       const row = a => h('button', { class: 'alert', type: 'button', onclick: () => PP.go(a.go) }, h('span', { class: 'bubble ' + (a.tone === 'good' ? '' : a.tone) }, icon(a.icon)), h('div', null, h('strong', null, a.title), h('small', null, a.text)), icon('arrow', 'sm'));

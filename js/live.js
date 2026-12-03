@@ -1,5 +1,5 @@
 /* Panorama Pro · datos públicos en vivo con respaldo local.
-   TRM: Superfinanciera vía Datos Abiertos Colombia · Indicadores: Banco Mundial · Clima: Open-Meteo · Otras monedas: open.er-api.com */
+   TRM: Superfinanciera vía Datos Abiertos Colombia · Café y cacao: FMI y Federación Nacional de Cafeteros · Indicadores: Banco Mundial · Clima: Open-Meteo · Otras monedas: open.er-api.com */
 (function () {
   'use strict';
   const LS = PP.LS, INIT = window.PULSO_INITIAL_DATA || {};
@@ -114,7 +114,62 @@
     return { ...data, source: 'Open-Meteo', endpoint: data.endpoint || endpoint, kind: 'estimado', points: data.points.filter(p => p.date >= today && p.date <= end && Number.isFinite(p.value)) };
   }
 
+  /* ---------- Precios de café y cacao ----------
+     Referencia internacional: FMI, Primary Commodity Prices (mensual, permite consulta desde la app).
+       Café: «Other Mild Arabicas» (el café suave colombiano) en centavos de dólar por libra.
+       Cacao: en dólares por tonelada. Se convierten a pesos por kilo con la TRM del día.
+     Precio interno del café: Federación Nacional de Cafeteros (por carga de 125 kg de pergamino seco). Su sitio no
+       deja leerlo desde un navegador, así que se lee con el puente de Windows (desktop/preload.js) o con la lectura
+       nativa del celular (Capacitor). En la versión web se muestra el enlace oficial. */
+  const IMF = {
+    cafe: { id: 'PCOFFOTM', name: 'Café arábigo suave (Other Milds)', unit: 'centavos de US$ por libra', toUsdKg: v => (v / 100) * 2.20462 },
+    cacao: { id: 'PCOCO', name: 'Cacao en grano', unit: 'US$ por tonelada', toUsdKg: v => v / 1000 }
+  };
+  async function getText(url, ms = 20000) {
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms);
+    try { const r = await fetch(url, { signal: ctrl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.text(); }
+    finally { clearTimeout(t); }
+  }
+  function commodity(key) {
+    const m = IMF[key];
+    const from = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 7);
+    const endpoint = `https://api.imf.org/external/sdmx/2.1/data/IMF.RES,PCPS,9.0.0/G001.${m.id}.USD.M?startPeriod=${from}`;
+    const data = cached('precio-' + key, 24, async () => {
+      const xml = await getText(endpoint);
+      const points = [...xml.matchAll(/TIME_PERIOD="(\d{4})-M(\d{2})"\s+OBS_VALUE="([\d.]+)"/g)]
+        .map(([, y, mo, v]) => ({ date: y + '-' + mo, value: Number(v) })).filter(p => Number.isFinite(p.value) && p.value > 0)
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
+      if (!points.length) throw new Error('vacío');
+      return { points, source: 'FMI · Primary Commodity Prices' };
+    }, null);
+    return { ...data, ...m, source: 'FMI · precios internacionales', endpoint, kind: 'oficial' };
+  }
+  /** Precio internacional convertido a pesos por kilo con la TRM del día (NaN si falta algún dato). */
+  function commodityCopKg(key) {
+    const c = commodity(key), last = c.points.at(-1), t = trmNow();
+    return last && Number.isFinite(t) ? IMF[key].toUsdKg(last.value) * t : NaN;
+  }
+
+  const FNC_URL = 'https://federaciondecafeteros.org/wp/';
+  async function readOfficialPage(url) {
+    if (window.panoramaNative?.leerPagina) return window.panoramaNative.leerPagina(url); // Windows
+    const http = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
+    if (http) { const r = await http.get({ url, responseType: 'text' }); if (r.status >= 400) throw new Error('HTTP ' + r.status); return String(r.data); } // celular
+    return getText(url); // navegador: normalmente lo bloquea el sitio (CORS) y se muestra el enlace
+  }
+  function cafeInterno() {
+    const data = cached('precio-fnc', 6, async () => {
+      const html = await readOfficialPage(FNC_URL);
+      const m = html.match(/Precio interno de referencia:?\s*\$\s*([\d.]{5,})/i);
+      const value = m ? Number(m[1].replace(/\./g, '')) : NaN;
+      // Validación de sentido común: una carga de 125 kg vale entre $300.000 y $10.000.000.
+      if (!(value > 3e5 && value < 1e7)) throw new Error('No se encontró el precio');
+      return { points: [{ date: PP.today(), value }], source: 'Federación Nacional de Cafeteros' };
+    }, null);
+    return { ...data, source: 'Federación Nacional de Cafeteros', endpoint: FNC_URL, unit: 'por carga de 125 kg de café pergamino seco', kind: 'oficial' };
+  }
+
   function refreshAll() { Object.keys(cache).forEach(k => { if (!cache[k].busy) refreshKeys.add(k); }); trm(); fx(); }
 
-  PP.live = { citation, trm, trmNow, fx, wb, WB, weather, refreshAll, on: fn => listeners.add(fn), off: fn => listeners.delete(fn) };
+  PP.live = { citation, trm, trmNow, fx, wb, WB, weather, commodity, commodityCopKg, cafeInterno, IMF, refreshAll, on: fn => listeners.add(fn), off: fn => listeners.delete(fn) };
 })();

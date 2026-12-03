@@ -29,10 +29,35 @@
     web(v) { return PP.verify?.normalizeWeb(clean(v)) || ''; },
     mail(v) { return PP.verify.email(v).address; },
     phone(v, dept) { return PP.verify.phones(v, dept).filter(p => p.ok).map(p => p.pretty).join(' / '); },
-    whatsapp(v) { const p = PP.verify.phones(v).find(p => p.kind === 'celular'); return p ? 'https://wa.me/' + p.e164.slice(1) : ''; },
+    /** WhatsApp solo para un celular colombiano válido (3XX, 10 dígitos) y sin advertencias, publicado por la misma empresa.
+        El mensaje llega ya escrito. */
+    whatsapp(v, dept, name) {
+      const p = PP.verify.phones(v, dept).find(p => p.ok && p.kind === 'celular' && !p.warn);
+      if (!p) return '';
+      const text = '?text=' + encodeURIComponent('Hola, quisiera cotizar con ustedes.');
+      return 'https://wa.me/' + p.e164.slice(1) + text;
+    },
     maps(r) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([r.name, r.address, r.city, 'Colombia'].filter(Boolean).join(', ')); },
     google(r) { return 'https://www.google.com/search?q=' + encodeURIComponent(r.name + ' ' + (r.city || '') + ' Colombia'); }
   };
+
+  /** ¿La página web de verdad abre? SECOP guarda lo que la empresa declaró (a veces hace años) y muchos dominios ya no existen.
+      Con no-cors un dominio caído o inexistente rechaza la petición; uno vivo responde (aunque no podamos leerlo). Resultado guardado 7 días. */
+  const siteChecks = new Map();
+  function siteAlive(url) {
+    if (!url) return Promise.resolve(false);
+    const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+    if (!host) return Promise.resolve(false);
+    const cache = PP.LS.get('pp:webcheck', {}), hit = cache[host];
+    if (hit && Date.now() - hit.at < 7 * 86400000) return Promise.resolve(hit.ok);
+    if (siteChecks.has(host)) return siteChecks.get(host);
+    const ping = u => { const c = new AbortController(), t = setTimeout(() => c.abort(), 9000); return fetch(u, { mode: 'no-cors', cache: 'no-store', signal: c.signal }).then(() => true, () => false).finally(() => clearTimeout(t)); };
+    const p = ping(url).then(ok => ok || ping('https://' + (url.includes('://www.') ? '' : 'www.') + host + '/')).then(ok => {
+      const all = PP.LS.get('pp:webcheck', {}); all[host] = { ok, at: Date.now() }; PP.LS.set('pp:webcheck', all); return ok;
+    }).finally(() => siteChecks.delete(host));
+    siteChecks.set(host, p);
+    return p;
+  }
 
   async function getJSON(url, ms = 25000) {
     const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms);
@@ -70,7 +95,7 @@
     const where = ["esta_activa='Si'", "es_entidad='No'", "not starts_with(tipo_empresa,'Persona Natural')"];
     if (dept) where.push("departamento='" + dept.replace(/'/g, "''") + "'");
     const p = new URLSearchParams({ $q: term, $select: FIELDS, $where: where.join(' AND '), $limit: '150' });
-    const rows = (await getJSON(SECOP + '?' + p)).map(mapRow).filter(r => r.name && r.sourceId);
+    const rows = (await getJSON(SECOP + '?' + p, 45000)).map(mapRow).filter(r => r.name && r.sourceId);
     return rows;
   }
 
@@ -78,9 +103,14 @@
   async function suppliers({ term, dept, cityName }) {
     const t = String(term || '').trim().slice(0, 80);
     if (t.length < 3) return { rows: [], note: 'Escribe al menos 3 letras.' };
+    const ck = 'pp:secop:q:' + norm(t) + '|' + (dept || '');
+    const hit = PP.LS.get(ck, null);
+    if (hit && Date.now() - hit.at < 6 * 3600e3 && hit.res.rows.length) return hit.res;
     let used = t, widened = false;
-    let rows = await query(used, dept);
-    if (dept && rows.length < 6) { const more = await query(used, ''); if (more.length > rows.length) { rows = rows.concat(more); widened = true; } }
+    // Departamento y país en paralelo: la búsqueda de texto en SECOP puede tardar, así se espera una sola vez.
+    const [local, national] = await Promise.all([query(used, dept), dept ? query(used, '').catch(() => []) : Promise.resolve([])]);
+    let rows = local;
+    if (dept && rows.length < 6 && national.length > rows.length) { rows = rows.concat(national); widened = true; }
     if (!rows.length && /\s/.test(t)) { used = t.split(/\s+/).sort((a, b) => b.length - a.length)[0]; rows = await query(used, dept); if (!rows.length) { rows = await query(used, ''); widened = !!dept; } }
     const seen = new Set(), words = norm(used).split(/\s+/);
     rows = rows.filter(r => { const n = PP.verify.nit(r.nit); const k = n.ok ? 'nit:' + n.base : 'registro:' + r.sourceId; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -91,7 +121,9 @@
       r.score = (named ? 8 : 0) + (r.local ? 4 : 0) + (r.phone ? 3 : 0) + (r.email ? 2 : 0) + (r.web ? 2 : 0) + (r.address ? 1 : 0);
     });
     rows.sort((a, b) => b.inDept - a.inDept || b.score - a.score || a.name.localeCompare(b.name, 'es'));
-    return { rows, term: used, widened };
+    const res = { rows, term: used, widened };
+    try { PP.LS.set(ck, { at: Date.now(), res }); } catch (_) { /* almacenamiento lleno: se omite la caché */ }
+    return res;
   }
 
   /* ---------- Ruta real por carretera ---------- */
@@ -114,7 +146,7 @@
   const CARRIERS = [
     { name: 'Servientrega', kind: 'Mensajería y mercancía', color: '#2e8b3d', url: 'https://www.servientrega.com/wps/portal/cotizador', quote: true },
     { name: 'Interrapidísimo', kind: 'Mensajería y carga', color: '#d8741a', url: 'https://www.interrapidisimo.com/cotiza-tu-envio', quote: true },
-    { name: 'Envía', kind: 'Mensajería y mercancía', color: '#c0392b', url: 'https://envia.co/cotizador', quote: true },
+    { name: 'Envía', kind: 'Mensajería y mercancía', color: '#c0392b', url: 'https://envia.co/cotizar', quote: true },
     { name: 'Coordinadora', kind: 'Paquetes y mercancía', color: '#1763a6', url: 'https://coordinadora.com/' },
     { name: 'TCC', kind: 'Paquetes y carga', color: '#b3261e', url: 'https://tcc.com.co/' },
     { name: 'Deprisa', kind: 'Mensajería y carga aérea', color: '#7a3fa0', url: 'https://www.deprisa.com/' },
@@ -124,5 +156,5 @@
     { name: 'LATAM Cargo', kind: 'Carga aérea', color: '#2a1e72', url: 'https://www.latamcargo.com/', air: true }
   ];
 
-  PP.web = { secopMeta, DEPTS, deptOf, suppliers, route, links, norm, CARRIERS };
+  PP.web = { secopMeta, siteAlive, datasetUrl, DEPTS, deptOf, suppliers, route, links, norm, CARRIERS };
 })();

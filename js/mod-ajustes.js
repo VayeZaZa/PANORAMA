@@ -6,25 +6,38 @@
 
   function brand(el) {
     const c = PP.co();
-    const draft = { name: c.name, slogan: c.slogan || '', nit: c.nit || '', city: c.city, tone: c.tone || 'cercano', brand: c.brand, accent: c.accent, logo: c.logo || null };
+    const draft = { name: c.name, slogan: c.slogan || '', nit: c.nit || '', city: c.city, tone: c.tone || 'cercano', brand: c.brand, accent: c.accent, logo: c.logo || null, sector: c.sector || 'otro', paisaje: c.paisaje || '' };
     const logoBox = h('div', { class: 'row' });
     const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => { try { draft.logo = await PP.readImage(e.target.files[0]); drawLogo(); } catch (ex) { PP.toast(ex.message, 'bad'); } } });
     const drawLogo = () => { PP.clear(logoBox); logoBox.append(PP.logoEl({ ...c, logo: draft.logo, name: draft.name }, 'logo'), PP.btn(draft.logo ? 'Cambiar logo' : 'Subir logo', () => fileIn.click(), 'soft sm', 'upload'), draft.logo ? PP.btn('Quitar', () => { draft.logo = null; drawLogo(); }, 'ghost sm') : null, fileIn); };
     drawLogo();
     const sw = h('div', { class: 'swatches' });
-    const b1 = h('input', { type: 'color', value: draft.brand, 'aria-label': 'Color principal', oninput: e => { draft.brand = e.target.value; PP.theme.apply(draft); } });
-    const b2 = h('input', { type: 'color', value: draft.accent, 'aria-label': 'Color de acento', oninput: e => { draft.accent = e.target.value; PP.theme.apply(draft); } });
+    const b1 = h('input', { type: 'color', value: PP.theme.colors(draft).brand, 'aria-label': 'Color principal', oninput: e => { draft.brand = e.target.value; PP.theme.apply(draft); } });
+    const b2 = h('input', { type: 'color', value: PP.theme.colors(draft).accent, 'aria-label': 'Color de acento', oninput: e => { draft.accent = e.target.value; PP.theme.apply(draft); } });
     PP.theme.presets.forEach(p => sw.append(h('button', { type: 'button', class: 'swatch', title: p.name, 'aria-label': 'Tema ' + p.name, 'aria-pressed': String(p.brand === draft.brand), style: { background: `linear-gradient(135deg, ${p.brand} 62%, ${p.accent} 62%)` }, onclick: e => { draft.brand = p.brand; draft.accent = p.accent; b1.value = p.brand; b2.value = p.accent; PP.$$('.swatch', sw).forEach(x => x.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); PP.theme.apply(draft); } })));
     const f = h('form', { class: 'form-grid two' },
       PP.field({ label: 'Nombre de la empresa', name: 'name', value: draft.name, oninput: e => (draft.name = e.target.value) }),
       PP.field({ label: 'NIT', name: 'nit', value: draft.nit, oninput: e => (draft.nit = e.target.value) }),
       PP.field({ label: 'Eslogan', name: 'slogan', value: draft.slogan, span: 'span-2', oninput: e => (draft.slogan = e.target.value) }),
-      PP.field({ label: 'Ciudad principal', name: 'city', type: 'select', value: draft.city, options: PP.geo.CITIES.map(x => [x.id, x.name]), onchange: e => (draft.city = e.target.value) }),
-      PP.field({ label: 'Tono de la aplicación', name: 'tone', type: 'select', value: draft.tone, options: [['cercano', 'Cercano y familiar (tú)'], ['formal', 'Profesional (usted)']], onchange: e => (draft.tone = e.target.value) }));
+      PP.field({ label: 'Ciudad principal', name: 'city', type: 'select', value: draft.city, options: PP.geo.CITIES.map(x => [x.id, x.name]), onchange: e => (draft.city = e.target.value) }));
     el.append(h('div', { class: 'grid g2', style: { alignItems: 'start' } },
       PP.card('Identidad', 'Aparece en la barra lateral, reportes y documentos', h('div', { class: 'stack' }, logoBox, f)),
       PP.card('Colores', 'Se aplican al instante como vista previa', h('div', { class: 'stack' }, sw, h('div', { class: 'row' }, h('label', { class: 'row small' }, b1, 'Principal'), h('label', { class: 'row small' }, b2, 'Acento')),
         h('div', { class: 'row' }, h('span', { class: 'btn primary sm' }, 'Botón principal'), h('span', { class: 'btn soft sm' }, 'Secundario'), PP.badge('Etiqueta', 'brand'))))));
+    // Tema de tu sector: actividad, paisaje del Inicio y paleta del sector. Se guarda con la empresa (y en la nube).
+    const sectorColors = () => { draft.brand = ''; draft.accent = ''; const k = PP.theme.colors(draft); b1.value = k.brand; b2.value = k.accent; PP.$$('.swatch', sw).forEach(x => x.setAttribute('aria-pressed', 'false')); PP.theme.apply(draft); drawPv(); };
+    const pv = h('div', { class: 'sx-pv' }), palName = h('small', { class: 'muted' });
+    const drawPv = () => { palName.textContent = 'Paleta «' + PP.tema.temaSector(draft.sector).nombre + '»'; PP.clear(pv); const dd = { ...c, ...draft, paisaje: draft.paisaje || undefined }; pv.append(PP.tema.portada(dd, 'sx-portada sx-portada-sm'), h('div', { class: 'sx-strip', style: { backgroundImage: PP.tema.fondo(PP.tema.of(dd).paisaje) } })); };
+    let paisajes = PP.tema.picker(PP.tema.of(draft).paisaje, id => { draft.paisaje = id; drawPv(); });
+    const sectorSel = PP.field({ label: 'Sector de la empresa', name: 'sector', type: 'select', value: draft.sector, options: PP.SECTORS.map(x => [x[0], x[1]]), onchange: e => {
+      draft.sector = e.target.value; draft.paisaje = ''; const nuevo = PP.tema.picker(PP.tema.of(draft).paisaje, id => { draft.paisaje = id; drawPv(); }); paisajes.replaceWith(nuevo); paisajes = nuevo;
+      if (!PP.theme.colors(draft).custom) sectorColors(); else drawPv(); } });
+    drawPv();
+    el.append(h('div', { class: 'mt' }, PP.card('Tema de tu sector', 'Colores, paisaje y dibujo propios de tu actividad. El Inicio, los reportes y los indicadores se adaptan al sector.',
+      h('div', { class: 'grid g2', style: { alignItems: 'start' } },
+        h('div', { class: 'stack' }, sectorSel, h('div', { class: 'stack-sm' }, h('strong', { class: 'small' }, 'Paisaje de la tarjeta «Tu sector»'), paisajes),
+          h('div', { class: 'sx-theme-row' }, PP.btn('Usar los colores de mi sector', sectorColors, 'soft sm', 'refresh'), palName)),
+        pv))));
     el.append(h('div', { class: 'row mt' }, PP.btn('Guardar cambios', () => { if (!draft.name.trim()) return PP.toast('El nombre no puede quedar vacío', 'bad'); PP.company.save(draft); PP.toast('Marca actualizada'); PP.boot(); }, 'primary', 'check'),
       PP.btn('Descartar', () => { PP.theme.apply(PP.co()); PP.render(); }, 'ghost')));
   }

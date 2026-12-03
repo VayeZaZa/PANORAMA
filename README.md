@@ -1,48 +1,50 @@
-# PANORAMA 2.0 · Centro de decisiones para empresas
+<p align="center">
+  <img src="assets/icon-512.png" alt="Panorama" width="120">
+</p>
 
-**En el computador:** doble clic en `index.html`.
+<h1 align="center">Panorama</h1>
+<p align="center"><b>El centro de decisiones para pequeñas empresas colombianas.</b><br>Decisiones con datos reales, no a ojo.</p>
 
-**En el celular:** doble clic en `ABRIR_EN_CELULAR.bat` (necesita Node.js). Muestra una dirección como `http://192.168.x.x:8080`;
-ábrela en el celular conectado a la misma red Wi-Fi. Si Windows pregunta por el firewall, permite solo redes privadas.
-Cierra la ventana para detenerlo. El celular guarda sus propios datos (usa Reportes → copia de seguridad para pasarlos).
+---
 
-**Instalarla como app:** en iPhone, Safari → Compartir → «Agregar a inicio». En Android, para la opción «Instalar app»
-y el uso sin conexión hace falta publicar la carpeta en una dirección **https** (por ejemplo GitHub Pages o Netlify);
-con la dirección de la red local solo se puede agregar un acceso directo.
+## ¿Qué es?
 
-## Cómo está organizada
+Panorama es una aplicación de escritorio (Windows) y móvil (Android) que reúne en un solo lugar la información que una pyme necesita para decidir. Se adapta al sector de cada negocio: café, cacao, agro, comercio, manufactura, alimentos, servicios, tecnología, construcción, logística u otro.
 
-| Botón | Qué se hace |
-|---|---|
-| **Inicio** | Salud de la empresa, 4 accesos, gráficas (dólar, ingresos y lluvia) y pendientes de hoy |
-| **Enviar** | 1) ruta, 2) tamaño y peso, 3) elegir. Mapa y distancia reales, transportadoras y precios anotados |
-| **Comprar** | Buscar proveedores en internet, guardarlos, calificarlos, comparar precios con flete. Inventario |
-| **Dinero** | Ingresos y gastos, calculadoras. Dólar (TRM) e importaciones |
-| **Decidir** | Escenarios, riesgos, decisiones y cifras de Colombia |
+- 💵 **Inicio**: dólar del día (TRM), clima de tu ciudad y alertas útiles.
+- 🚚 **Envíos**: cotiza y compara transporte en Colombia con mapa y distancia real.
+- 🏭 **Proveedores**: busca empresas reales registradas en Colombia (SECOP II), con su contacto.
+- 📈 **Dinero**: ingresos, gastos y cuánto debes vender para no perder.
+- 🎯 **Escenarios**: juega con «¿qué pasaría si…?» antes de que pase.
+- 💬 **Chat y equipo**: chat interno, mensajes directos y tareas para las personas invitadas a la empresa.
+- 📄 **Reportes**: Excel, Word y PDF listos para compartir.
+- 🙂 **Perfil**: foto propia o avatares tiernos inspirados en cada sector.
 
-El círculo con tus iniciales (arriba a la derecha) tiene Reportes, Ajustes, modo oscuro y cambio de empresa. Lo
-secundario de cada pantalla está plegado: se abre tocando su título.
+🎬 **Mira el video de introducción (49 s):** [media/panorama-introduccion.mp4](media/panorama-introduccion.mp4)
 
-## De dónde sale la información
+## Instalación
 
-| Dato | Fuente | Alcance |
+Descarga los archivos desde la sección **[Releases](../../releases/latest)** de este repositorio.
+
+| Equipo | Archivo | Cómo abrirla |
 |---|---|---|
-| Proveedores y empresas de transporte | SECOP II «Proveedores registrados», datos.gov.co | Empresas registradas para vender al Estado, con los datos que cada una declaró. No es un directorio completo ni verificado. Se excluyen personas naturales y no se piden datos de representantes legales |
-| Ruta, kilómetros y horas | OSRM (OpenStreetMap), servidor público de demostración | Para uso ligero; si falla, se estima la distancia |
-| Mapa | Natural Earth (dominio público), incluido en la app | Contornos, sin calles |
-| TRM | Superintendencia Financiera, datos.gov.co | Oficial |
-| Indicadores del país | Banco Mundial | Anuales, con rezago |
-| Clima | Open-Meteo | Pronóstico a 7 días |
+| 💻 Windows | `Panorama.exe` | Doble clic. No requiere instalación. |
+| 📱 Android | `Panorama.apk` | Cópialo al celular y ábrelo. Si lo pide, permite instalar apps de esta fuente. |
 
-**Precios de envío:** son estimados para comparar modalidades; no se encontró una fuente pública con tarifas en vivo.
-Cada transportadora tiene enlace a su sitio y un campo para anotar el precio real. Las tarifas base se editan en Ajustes.
+Sin cuenta, la app funciona y guarda los datos solo en tu equipo. Si creas una cuenta, los datos se guardan en la nube y se activan el chat y las invitaciones del equipo.
 
-Los datos de la empresa se guardan en el navegador, no dentro de esta carpeta. Para llevarlos a otro computador:
-Reportes → «Descargar respaldo», y allá «Restaurar copia». Las cuentas son locales (separan usuarios en un equipo, no
-son un sistema de seguridad). Para compartir datos entre equipos haría falta un servidor.
+### Para desarrolladores
 
-## Archivos
+Requiere [Node.js](https://nodejs.org) 20 o superior.
 
-HTML, CSS y JavaScript sin frameworks. `js/web.js` (búsqueda y rutas), `js/map.js` y `js/colombia.js` (mapa),
-`js/mod-*.js` (un archivo por módulo), `js/app.js` (navegación), `css/app.css` (diseño), `manifest.webmanifest` y
-`sw.js` (instalación). Esta carpeta es autónoma: se puede mover o comprimir completa.
+```bash
+npm install
+npm run desktop       # abre la app de escritorio
+npm test              # pruebas automáticas
+npm run dist:win      # genera el .exe en dist/
+npm run android:apk   # genera el .apk de Android
+```
+
+## Tecnología
+
+JavaScript sin frameworks · Electron (Windows) · Capacitor (Android) · Supabase (cuentas, base de datos y chat en tiempo real).

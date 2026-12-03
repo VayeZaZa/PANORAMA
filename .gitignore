@@ -1,6 +1,22 @@
+# Dependencias y compilados (se generan con npm install / npm run ...)
 node_modules/
-*.log
+dist/
+www/
+
+# Android: archivos generados por Gradle y Capacitor
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/capacitor-cordova-android-plugins/
+android/local.properties
+*.keystore
+*.jks
+
+# Sistema y editores
 .DS_Store
 Thumbs.db
-.claude/settings.local.json
-.env
+.vscode/
+.idea/
+*.log
+.env*
